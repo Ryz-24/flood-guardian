@@ -1,0 +1,14 @@
+# Web app
+fastapi==0.115.*
+uvicorn[standard]==0.32.*
+
+# Tools
+requests==2.32.*
+python-dotenv==1.0.*
+pydantic==2.*
+shapely==2.*
+geopandas==1.*
+pyogrio==0.10.*
+
+# Actions
+weasyprint==63.*

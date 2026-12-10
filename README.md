@@ -4,6 +4,8 @@ An AI agent that checks a planned trip in Jordan against rain falling over the *
 
 Team visionZ · RoboCraft 2.0.0 · Track 05 (Emergency & Crisis Management)
 
+> **New to the project?** Start with the [team setup guide](docs/setup.md).
+
 
 ## Run it locally
 ```bash
