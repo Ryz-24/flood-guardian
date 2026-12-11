@@ -101,3 +101,62 @@ def rain_history(points, day) -> dict:
     start = datetime(d.year, d.month, d.day)
     payload = http_json("GET", ARCHIVE_URL, params=_params(points, d.isoformat(), d.isoformat()))
     return _summarise(payload, start, start + timedelta(days=1))
+
+# ---------------------------------------------------------------------------
+# Ensemble: ~40 versions of the same forecast, to know how sure it is.
+
+ENSEMBLE_URL = "https://ensemble-api.open-meteo.com/v1/ensemble"
+ENSEMBLE_MODEL = "icon_seamless"   # the German weather service's ensemble, covers Jordan
+ENSEMBLE_MAX_DAYS = 7              # ensembles are only useful about a week ahead
+
+
+def _member_series(locations, key: str, start: datetime, end: datetime) -> list[float]:
+    """One member's rain, hour by hour, averaged over the points, only inside the trip window.
+    Hours where every point is null are skipped."""
+    times = locations[0]["hourly"]["time"]
+    series = []
+    for i, t in enumerate(times):
+        if start <= datetime.fromisoformat(t) < end:
+            values = [loc["hourly"][key][i] for loc in locations if loc["hourly"][key][i] is not None]
+            if values:
+                series.append(sum(values) / len(values))
+    return series
+
+
+@tool("open-meteo ensemble")
+def rain_ensemble(points, start, end, threshold_3h_mm: float = 10.0) -> dict:
+    """How many forecast versions expect at least `threshold_3h_mm` of rain in 3 hours?"""
+    _check_points(points)
+    start, end = _to_local(start), _to_local(end)
+    if end <= start:
+        raise ToolError("the end time must be after the start time")
+    if start.date() > date.today() + timedelta(days=ENSEMBLE_MAX_DAYS):
+        raise ToolError(f"too far ahead: the ensemble only reaches {ENSEMBLE_MAX_DAYS} days")
+
+    params = _params(points, start.date().isoformat(), end.date().isoformat())
+    params["models"] = ENSEMBLE_MODEL
+    payload = http_json("GET", ENSEMBLE_URL, params=params)
+    locations = payload if isinstance(payload, list) else [payload]
+
+    keys = [k for k in locations[0]["hourly"] if k.startswith("precipitation")]
+    if not keys:
+        raise ToolError("the ensemble answer had no rain data")
+
+    peaks = []                                   # each member's wettest 3 hours
+    for key in keys:
+        series = _member_series(locations, key, start, end)
+        if series:
+            peaks.append(_max_window(series, 3))
+    if not peaks:
+        raise ToolError("no hours of ensemble data in the requested time window")
+
+    peaks.sort()
+    above = sum(1 for p in peaks if p >= threshold_3h_mm)
+    return {
+        "members": len(peaks),
+        "threshold_3h_mm": threshold_3h_mm,
+        "share_above": round(above / len(peaks), 2),    # 0.0 = none of them, 1.0 = all of them
+        "median_max_3h_mm": peaks[len(peaks) // 2],      # the middle member's wettest 3 hours
+        "highest_max_3h_mm": peaks[-1],                  # the worst case
+    }
+

@@ -1,7 +1,6 @@
 import pytest
 
-from app.tools.weather import _max_window, _summarise, rain_forecast, rain_history
-
+from app.tools.weather import _max_window, _summarise, rain_ensemble, rain_forecast, rain_history
 
 def test_max_window_finds_the_wettest_hours():
     assert _max_window([0, 2, 5, 1, 0], 3) == 8
@@ -43,3 +42,19 @@ def test_real_history_for_the_2018_dead_sea_flood():
     assert r["ok"] is True, r
     assert len(r["data"]["hourly"]) == 24
     print("\n25 Oct 2018:", r["data"]["total_mm"], "mm total, wettest 3 h:", r["data"]["max_3h_mm"], "mm")
+
+def test_ensemble_bad_input_gives_ok_false_without_internet():
+    assert rain_ensemble([], "2026-12-12T09:00", "2026-12-12T15:00")["ok"] is False
+
+
+@pytest.mark.live
+def test_real_ensemble_for_two_points():
+    from datetime import datetime, timedelta
+    start = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    r = rain_ensemble([(31.62, 35.59), (31.70, 35.80)], start, start + timedelta(hours=12), threshold_3h_mm=5)
+    assert r["ok"] is True, r
+    d = r["data"]
+    assert d["members"] >= 10
+    assert 0 <= d["share_above"] <= 1
+    print("\nEnsemble:", d)
+
