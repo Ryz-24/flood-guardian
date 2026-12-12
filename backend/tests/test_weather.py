@@ -1,6 +1,6 @@
 import pytest
 
-from app.tools.weather import _max_window, _summarise, rain_ensemble, rain_forecast, rain_history
+from app.tools.weather import _max_window, _summarise, elevation, rain_ensemble, rain_forecast, rain_history
 
 def test_max_window_finds_the_wettest_hours():
     assert _max_window([0, 2, 5, 1, 0], 3) == 8
@@ -57,4 +57,18 @@ def test_real_ensemble_for_two_points():
     assert d["members"] >= 10
     assert 0 <= d["share_above"] <= 1
     print("\nEnsemble:", d)
+
+def test_elevation_bad_input_gives_ok_false_without_internet():
+    assert elevation([])["ok"] is False
+    assert elevation([(31.6, 999)])["ok"] is False
+
+
+@pytest.mark.live
+def test_real_elevation_madaba_is_far_above_the_dead_sea():
+    r = elevation([(31.716, 35.794), (31.55, 35.53)])     # Madaba, Dead Sea shore
+    assert r["ok"] is True, r
+    madaba, dead_sea = r["data"]["elevations_m"]
+    assert dead_sea < 0                  # below sea level
+    assert madaba - dead_sea > 500       # the drop that makes these wadis dangerous
+    print("\nMadaba:", madaba, "m   Dead Sea shore:", dead_sea, "m")
 

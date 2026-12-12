@@ -103,11 +103,11 @@ def rain_history(points, day) -> dict:
     return _summarise(payload, start, start + timedelta(days=1))
 
 # ---------------------------------------------------------------------------
-# Ensemble: ~40 versions of the same forecast, to know how sure it is.
+# Ensemble: about 40 versions of the same forecast, to know how sure it is.
 
 ENSEMBLE_URL = "https://ensemble-api.open-meteo.com/v1/ensemble"
 ENSEMBLE_MODEL = "icon_seamless"   # the German weather service's ensemble, covers Jordan
-ENSEMBLE_MAX_DAYS = 7              # ensembles are only useful about a week ahead
+ENSEMBLE_MAX_DAYS = 7
 
 
 def _member_series(locations, key: str, start: datetime, end: datetime) -> list[float]:
@@ -160,3 +160,22 @@ def rain_ensemble(points, start, end, threshold_3h_mm: float = 10.0) -> dict:
         "highest_max_3h_mm": peaks[-1],                  # the worst case
     }
 
+# ---------------------------------------------------------------------------
+# Elevation: height above sea level, used to find high ground (exits).
+
+ELEVATION_URL = "https://api.open-meteo.com/v1/elevation"
+
+
+@tool("open-meteo elevation")
+def elevation(points) -> dict:
+    """Height above sea level in metres for each point, in the same order as `points`.
+    Near the Dead Sea the numbers are negative (about -430 m), which is normal."""
+    _check_points(points)
+    payload = http_json("GET", ELEVATION_URL, params={
+        "latitude": ",".join(str(lat) for lat, _ in points),
+        "longitude": ",".join(str(lon) for _, lon in points),
+    })
+    heights = payload.get("elevation")
+    if not heights or len(heights) != len(points):
+        raise ToolError("the service returned a different number of heights than points")
+    return {"elevations_m": [round(h, 1) for h in heights]}
