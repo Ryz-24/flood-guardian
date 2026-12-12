@@ -2,14 +2,30 @@ import pytest
 
 from shapely.geometry import LineString
 
+from app.tools import waterways
+from app.tools.basins import GPKG
+from app.tools.common import ToolError
 from app.tools.waterways import _crossing_points, _read_overpass_answer, _thin, _to_metres, road_crossings, waterways_near
+
+# The backup tests read the local HydroSHEDS file (no internet). Without it they show "skipped".
+needs_file = pytest.mark.skipif(not GPKG.exists(), reason="run  python scripts/prepare_basins.py  first")
 
 
 def skip_if_overpass_is_down(r: dict) -> None:
-    """A live test checks OUR code. If every public Overpass server is down, there is nothing
-    to check, so the test is skipped (shown as 's') instead of failing."""
+    """The live tests check the OVERPASS path. If every Overpass server is down, the tool answers from
+    the local backup (tested offline below) or fails - either way Overpass can't be checked now: skip."""
     if not r["ok"] and r["error"].startswith("all Overpass servers failed"):
         pytest.skip("Overpass is down right now: " + r["error"][:150])
+    if r["ok"] and r["data"]["answered_by"] != waterways.OVERPASS_NAME:
+        pytest.skip("Overpass is down right now, so the local backup answered instead")
+
+
+@pytest.fixture
+def overpass_down(monkeypatch):
+    """Pretend every Overpass server is down (only inside the test that asks for this)."""
+    def broken(query):
+        raise ToolError("all Overpass servers failed: pretend, for the test")
+    monkeypatch.setattr(waterways, "_overpass", broken)
 
 def test_to_metres_one_hundredth_degree_of_latitude_is_about_1105_m():
     to_m = _to_metres(31.5)
@@ -72,3 +88,44 @@ def test_read_overpass_answer_handles_json_wrapped_json_and_errors():
     with pytest.raises(ToolError, match="database missing"):
         _read_overpass_answer(broken)
 
+
+
+# --- The local backup (HydroRIVERS), with Overpass pretend-down. No internet needed. ---
+
+@needs_file
+def test_backup_finds_wadi_mujib(overpass_down):
+    r = waterways_near([(31.44513, 35.70185)])         # a point on Wadi Mujib
+    assert r["ok"] is True, r
+    d = r["data"]
+    assert d["answered_by"] == waterways.LOCAL_NAME
+    assert "Overpass was down" in d["note"]
+    [p] = d["points"]
+    assert p["in_wadi"] is True and p["upland_km2"] >= 10
+    print(f"\nbackup: Wadi Mujib line {p['distance_m']} m away, draining {p['upland_km2']} km2")
+
+
+@needs_file
+def test_backup_finds_the_mujib_crossing_on_the_dead_sea_road(overpass_down):
+    r = road_crossings([(31.490, 35.578), (31.440, 35.565)])
+    assert r["ok"] is True, r
+    d = r["data"]
+    assert d["answered_by"] == waterways.LOCAL_NAME
+    assert d["count"] >= 1
+    assert all(c["kind"] == "unknown" for c in d["crossings"])   # the backup knows no bridges or fords
+    for c in d["crossings"]:
+        print(f"\nbackup: {c['km_from_start']} km -> drainage line, {c['upland_km2']} km2 upstream")
+
+
+@needs_file
+def test_backup_refuses_places_outside_jordan(overpass_down):
+    r = waterways_near([(30.04, 31.24)])               # Cairo
+    assert r["ok"] is False
+    assert "all Overpass servers failed" in r["error"] and "outside the local backup map" in r["error"]
+
+
+def test_backup_file_missing_names_both_problems(overpass_down, monkeypatch, tmp_path):
+    monkeypatch.setattr(waterways, "GPKG", tmp_path / "missing.gpkg")
+    monkeypatch.setattr(waterways, "_rivers", None)
+    r = waterways_near([(31.5, 35.5)])
+    assert r["ok"] is False
+    assert "all Overpass servers failed" in r["error"] and "local river file is missing" in r["error"]

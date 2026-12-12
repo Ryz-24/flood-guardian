@@ -10,9 +10,11 @@ import json
 import math
 import re
 
-from shapely.geometry import LineString, Point
+import pyogrio
+from shapely.geometry import LineString, Point, box
 
 from app import config
+from app.tools.basins import GPKG
 from app.tools.common import ToolError, http_text, tool
 
 OVERPASS_URLS = [
@@ -23,6 +25,14 @@ OVERPASS_URLS = [
 ]
 WATERWAY_TYPES = "river|stream|wadi|brook"   # natural channels that can carry a flash flood (not canals or drains)
 MAX_POINTS = 50
+
+# The backup for when every Overpass server is down: HydroRIVERS lines in data/processed/jordan_hydro.gpkg.
+# They have no names, no bridges and no fords, and they are drawn on a ~460 m grid (15 arc-seconds),
+# so a line can be a few hundred metres away from the real wadi bed. We allow for that.
+SOURCE = "overpass (openstreetmap); backup: hydrorivers (local file)"
+OVERPASS_NAME = "overpass (openstreetmap)"
+LOCAL_NAME = "hydrorivers (hydrosheds, local file)"
+LOCAL_POSITION_ERROR_M = 500
 
 
 def _check_points(points) -> None:
@@ -87,38 +97,114 @@ def _overpass(query: str) -> dict:
             problems.append(f"{url.split('/')[2]}: {e}")
     raise ToolError("all Overpass servers failed: " + "; ".join(problems))
 
-@tool("overpass (openstreetmap)")
+# ---------------------------------------------------------------------------
+# The local backup (HydroRIVERS)
+
+_rivers = None
+
+
+def _local_rivers():
+    """The HydroRIVERS lines around Jordan, read once from the local file."""
+    global _rivers
+    if _rivers is None:
+        if not GPKG.exists():
+            raise ToolError("the local river file is missing: run  python scripts/prepare_basins.py")
+        _rivers = pyogrio.read_dataframe(GPKG, layer="rivers")
+    return _rivers
+
+
+def _local_backup_ready(points, overpass_error: ToolError):
+    """Return the local river lines if the backup can answer for these points.
+    If it can't, raise one error that names BOTH problems (Overpass down + why the backup can't help)."""
+    try:
+        rivers = _local_rivers()
+        w, s, e, n = rivers.total_bounds
+        for lat, lon in points:
+            if not (s <= lat <= n and w <= lon <= e):
+                raise ToolError(f"({lat}, {lon}) is outside the local backup map, which only covers Jordan")
+    except ToolError as local_error:
+        raise ToolError(f"{overpass_error}; local backup: {local_error}")
+    return rivers
+
+
+def _local_lines(rows) -> list:
+    """HydroRIVERS rows → the same (coords, info) pairs that _overpass_lines gives."""
+    pairs = []
+    for geom, upland in zip(rows.geometry, rows["UPLAND_SKM"]):
+        for part in getattr(geom, "geoms", [geom]):                  # a line can come in pieces
+            pairs.append(([(lat, lon) for lon, lat in part.coords], {
+                "waterway_name": "بدون اسم",           # HydroRIVERS has no names
+                "waterway_type": "drainage line",       # a valley line computed from height data
+                "intermittent": None,                   # unknown
+                "upland_km2": round(float(upland)),     # how much land drains into it
+            }))
+    return pairs
+
+
+def _overpass_lines(elements) -> list:
+    """Overpass waterway elements → (coords, info) pairs, coords as [(lat, lon), ...]."""
+    pairs = []
+    for e in elements:
+        if e.get("type") == "way" and len(e.get("geometry", [])) >= 2 and "waterway" in e.get("tags", {}):
+            tags = e["tags"]
+            pairs.append(([(g["lat"], g["lon"]) for g in e["geometry"]], {
+                "waterway_name": tags.get("name:ar") or tags.get("name") or "بدون اسم",
+                "waterway_type": tags.get("waterway"),
+                "intermittent": tags.get("intermittent") == "yes",
+                "upland_km2": None,
+            }))
+    return pairs
+
+
+def _degrees(metres: float, lat: float) -> tuple[float, float]:
+    """How many degrees of (latitude, longitude) make `metres` near latitude `lat`."""
+    return metres / 110_540, metres / (111_320 * math.cos(math.radians(lat)))
+
+
+# ---------------------------------------------------------------------------
+# Is a point in a wadi?
+
+@tool(SOURCE)
 def waterways_near(points, radius_m: int = 150) -> dict:
-    """For each point: is there a natural waterway within radius_m metres, how far, and what is it called?"""
+    """For each point: is there a natural waterway within radius_m metres, how far, and what is it called?
+    Asks Overpass first; if every Overpass server is down, uses the local HydroRIVERS map instead."""
     _check_points(points)
     if not 10 <= radius_m <= 2000:
         raise ToolError("radius_m must be between 10 and 2000 metres")
 
-    payload = _overpass(_query(points, radius_m))
-    ways = [w for w in payload.get("elements", []) if w.get("type") == "way" and len(w.get("geometry", [])) >= 2]
+    note, extra_m = None, 0
+    try:
+        candidates = _overpass_lines(_overpass(_query(points, radius_m)).get("elements", []))
+        answered_by = OVERPASS_NAME
+    except ToolError as e:                                           # every Overpass server failed
+        rivers = _local_backup_ready(points, e)
+        answered_by, extra_m = LOCAL_NAME, LOCAL_POSITION_ERROR_M
+        note = (f"Overpass was down ({str(e)[:120]}). Used the local HydroRIVERS map: no names, only streams "
+                f"draining 10 km2 or more, lines can be ~{extra_m} m off, so a wadi within "
+                f"{radius_m + extra_m} m counts.")
+        hits = set()
+        for lat, lon in points:
+            dlat, dlon = _degrees(radius_m + extra_m, lat)
+            hits.update(int(i) for i in rivers.sindex.query(box(lon - dlon, lat - dlat, lon + dlon, lat + dlat)))
+        candidates = _local_lines(rivers.iloc[sorted(hits)])
 
     to_m = _to_metres(points[0][0])
-    lines = [(w, LineString([to_m(g["lat"], g["lon"]) for g in w["geometry"]])) for w in ways]
+    lines = [(LineString([to_m(lat, lon) for lat, lon in coords]), info) for coords, info in candidates]
 
     results = []
     for lat, lon in points:
         p = Point(to_m(lat, lon))
-        nearest = min(((p.distance(line), w) for w, line in lines), default=None, key=lambda pair: pair[0])
-        if nearest and nearest[0] <= radius_m:
-            distance, w = nearest
-            tags = w.get("tags", {})
-            results.append({
-                "lat": lat, "lon": lon, "in_wadi": True,
-                "distance_m": round(distance),
-                "waterway_name": tags.get("name:ar") or tags.get("name") or "بدون اسم",
-                "waterway_type": tags.get("waterway"),
-                "intermittent": tags.get("intermittent") == "yes",
-            })
+        nearest = min(((p.distance(line), info) for line, info in lines), default=None, key=lambda pair: pair[0])
+        if nearest and nearest[0] <= radius_m + extra_m:
+            distance, info = nearest
+            results.append({"lat": lat, "lon": lon, "in_wadi": True, "distance_m": round(distance), **info})
         else:
-            results.append({"lat": lat, "lon": lon, "in_wadi": False, "distance_m": None,
-                            "waterway_name": None, "waterway_type": None, "intermittent": None})
+            results.append({"lat": lat, "lon": lon, "in_wadi": False, "distance_m": None, "waterway_name": None,
+                            "waterway_type": None, "intermittent": None, "upland_km2": None})
 
-    return {"radius_m": radius_m, "any_in_wadi": any(r["in_wadi"] for r in results), "points": results}
+    return {"answered_by": answered_by, "note": note, "radius_m": radius_m,
+            "any_in_wadi": any(r["in_wadi"] for r in results), "points": results}
+
 
 # ---------------------------------------------------------------------------
 # Road crossings: where a road crosses a wadi, and whether it's a bridge or a ford.
@@ -159,40 +245,47 @@ def _crossing_points(route: LineString, waterway: LineString) -> list[Point]:
     return [hit.representative_point()]
 
 
-@tool("overpass (openstreetmap)")
+@tool(SOURCE)
 def road_crossings(line) -> dict:
-    """Every place where the road `line` (a list of (lat, lon)) crosses a natural waterway, in order from the start."""
+    """Every place where the road `line` (a list of (lat, lon)) crosses a natural waterway, in order from the start.
+    Asks Overpass first; if every Overpass server is down, uses the local HydroRIVERS map instead
+    (then every crossing is kind "unknown", because HydroRIVERS knows nothing about bridges or fords)."""
     if not line or len(line) < 2:
         raise ToolError("a road needs at least 2 points")
     _check_points(line[:MAX_POINTS])              # same coordinate check (on the first points)
 
     pts = _thin(line)
-    coords = ",".join(f"{lat},{lon}" for lat, lon in pts)
-    query = (
-        "[out:json][timeout:25];("
-        f'way(around:{CROSSING_SEARCH_M},{coords})[waterway~"^({WATERWAY_TYPES})$"];'
-        f"node(around:{CROSSING_SEARCH_M},{coords})[ford=yes];"
-        f"way(around:{CROSSING_SEARCH_M},{coords})[highway][bridge];"
-        ");out geom;"
-    )
-    elements = _overpass(query).get("elements", [])
-
     lat0 = pts[0][0]
     to_m, to_latlon = _to_metres(lat0), _from_metres(lat0)
     route = LineString([to_m(lat, lon) for lat, lon in pts])
 
-    def as_line(e):
-        return LineString([to_m(g["lat"], g["lon"]) for g in e["geometry"]])
-
-    has_shape = lambda e: e["type"] == "way" and len(e.get("geometry", [])) >= 2
-    fords = [Point(to_m(e["lat"], e["lon"])) for e in elements if e["type"] == "node"]
-    bridges = [as_line(e) for e in elements if has_shape(e) and "bridge" in e.get("tags", {})]
-    waterways = [e for e in elements if has_shape(e) and "waterway" in e.get("tags", {})]
+    note, fords, bridges = None, [], []
+    try:
+        coords = ",".join(f"{lat},{lon}" for lat, lon in pts)
+        query = (
+            "[out:json][timeout:25];("
+            f'way(around:{CROSSING_SEARCH_M},{coords})[waterway~"^({WATERWAY_TYPES})$"];'
+            f"node(around:{CROSSING_SEARCH_M},{coords})[ford=yes];"
+            f"way(around:{CROSSING_SEARCH_M},{coords})[highway][bridge];"
+            ");out geom;"
+        )
+        elements = _overpass(query).get("elements", [])
+        answered_by = OVERPASS_NAME
+        candidates = _overpass_lines(elements)
+        fords = [Point(to_m(e["lat"], e["lon"])) for e in elements if e["type"] == "node"]
+        bridges = [LineString([to_m(g["lat"], g["lon"]) for g in e["geometry"]]) for e in elements
+                   if e["type"] == "way" and len(e.get("geometry", [])) >= 2 and "bridge" in e.get("tags", {})]
+    except ToolError as e:                                           # every Overpass server failed
+        rivers = _local_backup_ready(pts, e)
+        answered_by = LOCAL_NAME
+        note = (f"Overpass was down ({str(e)[:120]}). Used the local HydroRIVERS map: no names, no bridges or "
+                f"fords (every crossing is 'unknown'), only streams draining 10 km2 or more.")
+        road_deg = LineString([(lon, lat) for lat, lon in pts])
+        candidates = _local_lines(rivers.iloc[sorted(int(i) for i in rivers.sindex.query(road_deg, predicate="intersects"))])
 
     crossings = []
-    for w in waterways:
-        tags = w.get("tags", {})
-        for p in _crossing_points(route, as_line(w)):
+    for coords_ll, info in candidates:
+        for p in _crossing_points(route, LineString([to_m(lat, lon) for lat, lon in coords_ll])):
             if any(f.distance(p) <= BRIDGE_FORD_M for f in fords):
                 kind = "ford"
             elif any(b.distance(p) <= BRIDGE_FORD_M for b in bridges):
@@ -200,21 +293,16 @@ def road_crossings(line) -> dict:
             else:
                 kind = "unknown"
             lat, lon = to_latlon(p.x, p.y)
-            crossings.append({
-                "lat": round(lat, 5), "lon": round(lon, 5),
-                "km_from_start": round(route.project(p) / 1000, 2),
-                "waterway_name": tags.get("name:ar") or tags.get("name") or "بدون اسم",
-                "waterway_type": tags.get("waterway"),
-                "intermittent": tags.get("intermittent") == "yes",
-                "kind": kind,
-            })
+            crossings.append({"lat": round(lat, 5), "lon": round(lon, 5),
+                              "km_from_start": round(route.project(p) / 1000, 2), **info, "kind": kind})
 
-    # OpenStreetMap often splits one wadi into several pieces, which would count the same
-    # crossing twice: keep only crossings more than 50 m apart along the road.
+    # One wadi is often split into several pieces, which would count the same crossing
+    # twice: keep only crossings more than 50 m apart along the road.
     crossings.sort(key=lambda c: c["km_from_start"])
     unique = []
     for c in crossings:
         if not unique or c["km_from_start"] - unique[-1]["km_from_start"] > 0.05:
             unique.append(c)
 
-    return {"route_km": round(route.length / 1000, 2), "count": len(unique), "crossings": unique}
+    return {"answered_by": answered_by, "note": note, "route_km": round(route.length / 1000, 2),
+            "count": len(unique), "crossings": unique}
