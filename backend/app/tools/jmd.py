@@ -29,8 +29,18 @@ LOOKBACK_DAYS = 10        # skip feed items older than this: they have long expi
 DEFAULT_HOURS = 24        # a warning with no end time is treated as lasting this long
 MAX_POINTS = 50
 FLOOD_WORDS = ("flood", "torrent", "سيول", "سيل", "فيضان", "الأودية", "الاودية")
+# Rain that can CAUSE a flash flood (heavy rain, showers, thunderstorms). Not "برد": it means both hail and cold.
+RAIN_WORDS = ("rain", "shower", "thunder", "hail", "امطار", "أمطار", "مطر", "زخات", "رعد")
 
 _cap_cache: dict[str, dict] = {}   # a CAP file never changes once published, so each is read once
+
+
+def _word_flags(text: str) -> dict:
+    """Which kinds of words the warning uses. A plain word match, not a judgement: deciding what a
+    warning means for a trip is the risk code's job."""
+    text = text.lower()
+    return {"mentions_flood": any(w in text for w in FLOOD_WORDS),
+            "mentions_rain": any(w in text for w in RAIN_WORDS)}
 
 
 def _time(text: str | None) -> datetime | None:
@@ -175,7 +185,6 @@ def official_warnings(points=None, start: str | None = None, end: str | None = N
     point_shapes = [Point(lon, lat) for lat, lon in points]
     warnings = []
     for a in sorted(filter(in_force, live), key=lambda a: a["starts_at"]):
-        words = " ".join([a["event"], a["title"], a["text"], a["instruction"]]).lower()
         if not point_shapes:
             covers = None                                  # no points asked about
         elif not a["polygons"]:
@@ -188,7 +197,7 @@ def official_warnings(points=None, start: str | None = None, end: str | None = N
             "issued_at": _iso(a["issued_at"]),
             "starts_at": _iso(a["starts_at"]),
             "expires_at": _iso(a["expires_at"]),
-            "mentions_flood": any(w in words for w in FLOOD_WORDS),   # a word match, not a judgement
+            **_word_flags(" ".join([a["event"], a["title"], a["text"], a["instruction"]])),
             "covers_points": covers,
         })
 

@@ -7,7 +7,7 @@ import pytest
 
 from app.tools import jmd
 from app.tools.common import ToolError
-from app.tools.jmd import _feed_items, _parse_cap, _polygon, official_warnings
+from app.tools.jmd import _feed_items, _parse_cap, _polygon, _word_flags, official_warnings
 
 BASE = "https://cap-sources.s3.amazonaws.com/jo-meteo-ar/"
 
@@ -68,6 +68,15 @@ def test_parse_cap_reads_the_fields_and_both_time_styles():
     assert len(a["polygons"]) == 1
 
 
+def test_word_flags_catch_flood_and_rain_words_in_both_languages():
+    assert _word_flags("امطار غزيرة") == {"mentions_flood": False, "mentions_rain": True}
+    assert _word_flags("عواصف رعدية وغبار") == {"mentions_flood": False, "mentions_rain": True}
+    assert _word_flags("خطر تشكل السيول في الأودية") == {"mentions_flood": True, "mentions_rain": False}
+    assert _word_flags("Heavy rain, be aware of floods") == {"mentions_flood": True, "mentions_rain": True}
+    assert _word_flags("ضباب و انجماد و صقيع") == {"mentions_flood": False, "mentions_rain": False}
+    assert _word_flags("برد شديد") == {"mentions_flood": False, "mentions_rain": False}   # cold, not hail
+
+
 def test_feed_items_reads_links_and_dates():
     [(link, published)] = _feed_items(fake_feed(["a.xml"]))
     assert link == BASE + "a.xml" and published.year == 2026
@@ -113,6 +122,6 @@ def test_real_jmd_feeds_answer():
     print(f"\nfeeds read: {d['feeds_read']}, problems: {d['problems']}, warnings in December: {d['count']}")
     for w in d["warnings"]:
         print(f"  [{w['language']}] {w['starts_at']} → {w['expires_at']} | {w['severity']} | "
-              f"{w['title']} | {w['area_text']} | flood words: {w['mentions_flood']}")
+              f"{w['title']} | {w['area_text']} | flood words: {w['mentions_flood']} | rain words: {w['mentions_rain']}")
     for w in d["warnings"]:
         assert w["title"] and w["starts_at"] and w["cap_url"].startswith(jmd.CAP_FILES_START)
