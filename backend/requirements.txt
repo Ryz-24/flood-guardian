@@ -12,3 +12,7 @@ pyogrio==0.10.*
 
 # Actions
 weasyprint==63.*
+
+# Database: SQLite on our computers, Postgres (Neon) when hosted
+sqlalchemy==2.*
+psycopg[binary]==3.*
