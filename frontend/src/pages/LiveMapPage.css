@@ -1,0 +1,217 @@
+
+.live-map-page {
+  flex: 1;
+  min-width: 0;
+  padding: 30px;
+  color: #e5eaf3;
+  background: #080f1e;
+}
+
+.live-map-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 25px;
+}
+
+.live-map-header h1 {
+  margin: 0 0 8px;
+  font-size: 28px;
+}
+
+.live-map-header p {
+  margin: 0;
+  color: #8995aa;
+}
+
+.live-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #9daabd;
+  font-size: 13px;
+}
+
+.live-status span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f0a43a;
+}
+
+.map-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.map-summary div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px;
+  background: #111c30;
+  border: 1px solid #1d2a40;
+  border-radius: 12px;
+}
+
+.map-summary svg {
+  color: #55a6e8;
+}
+
+.map-summary span {
+  color: #9daabd;
+  font-size: 13px;
+}
+
+.map-summary strong {
+  margin-left: auto;
+  font-size: 22px;
+}
+
+.live-map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 20px;
+  align-items: start;
+}
+
+.live-map-container {
+  overflow: hidden;
+  border: 1px solid #24334b;
+  border-radius: 14px;
+  min-width: 0;
+}
+
+.live-map-container .leaflet-container {
+ height: calc(100vh - 300px);
+  min-height: 600px;
+  width: 100%;
+  background: #101b2c;
+}
+
+.trip-panel {
+  padding: 20px;
+  background: #111c30;
+  border: 1px solid #1d2a40;
+  border-radius: 14px;
+}
+
+.trip-panel h2 {
+  margin: 0 0 18px;
+  font-size: 19px;
+}
+
+.trip-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 18px;
+}
+
+.trip-filters button {
+  padding: 7px 11px;
+  border: 1px solid #293950;
+  border-radius: 7px;
+  background: #17243a;
+  color: #aab7ca;
+  cursor: pointer;
+}
+
+.trip-filters button.selected {
+  background: #1769aa;
+  border-color: #1769aa;
+  color: white;
+}
+
+.trip-card {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 13px;
+  margin-bottom: 10px;
+  border: 1px solid #26364e;
+  border-radius: 9px;
+  background: #152238;
+  color: #e5eaf3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.trip-card.active {
+  border-color: #3295e5;
+}
+
+.trip-card div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.trip-card strong {
+  font-size: 13px;
+}
+
+.trip-card div span {
+  color: #8995aa;
+  font-size: 12px;
+}
+
+.risk-label {
+  font-size: 11px;
+  font-weight: bold;
+}
+
+.risk-label.high {
+  color: #ff7373;
+}
+
+.risk-label.medium {
+  color: #f0b34c;
+}
+
+.risk-label.safe {
+  color: #45ce91;
+}
+
+.selected-trip {
+  margin-top: 20px;
+  padding-top: 15px;
+  border-top: 1px solid #293950;
+  font-size: 13px;
+  color: #aab7ca;
+}
+
+.selected-trip h3 {
+  color: #e5eaf3;
+}
+
+@media (max-width: 1000px) {
+  .live-map-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .live-map-container .leaflet-container {
+    height: calc(100vh - 350px);
+    min-height: 450px;
+  }
+}
+
+@media (max-width: 600px) {
+  .live-map-page {
+    padding: 18px;
+  }
+
+  .map-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .live-map-header {
+    align-items: flex-start;
+    gap: 15px;
+    flex-direction: column;
+  }
+}

@@ -1,5 +1,5 @@
-
-import { MapContainer, TileLayer, CircleMarker, Popup,} from "react-leaflet";
+import { useEffect } from "react"; 
+import { MapContainer, TileLayer, CircleMarker, Popup,useMap,} from "react-leaflet";
 import "./LiveMap.css";
 
 const locations = [
@@ -11,23 +11,52 @@ const locations = [
   { name: "Zarqa", position: [32.0728, 36.0880], type: "Monitoring Station" },
 ];
 
-function LiveMap() {
+function MapUpdater({ selectedTrip }) { 
+  const map = useMap();
+
+  useEffect(() => { 
+    if (selectedTrip) { map.flyTo(selectedTrip.position, 10, { duration: 1.2 }); }
+  }, [selectedTrip, map]); 
+
+  return null;
+} 
+
+function LiveMap({ trips = [], selectedTrip = null, onSelectTrip = () => {},}) {
   return (
     <div className="live-map-container">
       <MapContainer center={[31.2, 36.5]} zoom={7} minZoom={6} maxZoom={15} scrollWheelZoom={true} className="jordan-map" >
         <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' 
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
+       
+         <MapUpdater selectedTrip={selectedTrip} /> 
 
-        {locations.map((location) => (
-          <CircleMarker key={location.name} center={location.position} radius={7} 
-          pathOptions={{ color: "#60a5fa", fillColor: "#2563eb", fillOpacity: 1, weight: 2, }}>
-            <Popup>
-              <strong>{location.name}</strong>
-              <br />
-              {location.type}
-            </Popup>
-          </CircleMarker>
-        ))}
+        {trips.map((trip) => { const color = trip.risk === "High" ? "#ef4444" : trip.risk === "Medium" ? "#f59e0b" : "#22c55e";
+
+  return (
+    <CircleMarker
+      key={trip.id}
+      center={trip.position}
+      radius={selectedTrip?.id === trip.id ? 12 : 8}
+      eventHandlers={{
+        click: () => onSelectTrip(trip), // NEW
+      }}
+      pathOptions={{
+        color: color,
+        fillColor: color,
+        fillOpacity: 0.9,
+        weight: 2,
+      }}
+    >
+      <Popup>
+        <strong>{trip.name}</strong>
+        <br />
+        Risk: {trip.risk}
+        <br />
+        Participants: {trip.participants}
+      </Popup>
+    </CircleMarker>
+  );
+})}
       </MapContainer>
     </div>
   );
