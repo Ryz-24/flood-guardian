@@ -1,18 +1,18 @@
-
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { AlertTriangle, Check, Route, X, ShieldCheck, } from "lucide-react";
 import "./TripRecommendations.css";
 
 function TripRecommendations() {
   const [status, setStatus] = useState("pending");
-
+  const { t } = useTranslation();
   return (
     <div className="panel recommendations-panel">
 
       <div className="panel-heading">
         <div>
-          <h3>Trip Recommendations</h3>
-          <p>AI-assisted route safety recommendations</p>
+          <h3>{t("tripRecommendations")}</h3>
+          <p>{t("aiRouteSafety")}</p>
         </div>
 
         <Route size={20} color="#60a5fa" />
@@ -25,22 +25,21 @@ function TripRecommendations() {
 
         <div className="recommendation-content">
           <span className="recommendation-label">
-            SAFETY RECOMMENDATION
+            {t("safetyRecommendation")}
           </span>
 
-          <h4>Change Recommended Route</h4>
+          <h4>{t("changeRecommendedRoute")}</h4>
 
-          <p>Elevated flood risk detected along the current route.
-            Consider using an alternative route.</p>
+          <p>{t("elevatedFloodRisk")}</p>
 
           <div className="route-details">
             <div>
-              <span>Current route</span>
+              <span>	{t("currentRoute")}</span>
               <strong>Route A</strong>
             </div>
 
             <div>
-              <span>Suggested route</span>
+              <span>{t("suggestedRoute")}</span>
               <strong>Route B</strong>
             </div>
           </div>
@@ -51,17 +50,17 @@ function TripRecommendations() {
         <div className="recommendation-actions">
           <button className="recommendation-button approve" onClick={() => setStatus("approved")} >
             <Check size={16} />
-            Approve
+            {t("approve")}
           </button>
 
           <button className="recommendation-button change" onClick={() => setStatus("changed")} >
             <Route size={16} />
-            Change Route
+            {t("changeRoute")}
           </button>
 
           <button className="recommendation-button cancel" onClick={() => setStatus("cancelled")} >
             <X size={16} />
-            Cancel Trip
+            {t("cancelTrip")}
           </button>
         </div>
       ) : (
@@ -70,23 +69,20 @@ function TripRecommendations() {
 
           <div>
             <strong>
-              {status === "approved" && "Recommendation approved"}
-              {status === "changed" && "Alternative route selected"}
-              {status === "cancelled" && "Trip marked as cancelled"}
+              {status === "approved" && t("recommendationApproved")}
+              {status === "changed" && t("alternativeRouteSelected")}
+              {status === "cancelled" && t("tripCancelled")}
             </strong>
 
             <p>
-              {status === "approved" &&
-                "The recommendation has been approved locally."}
-              {status === "changed" &&
-                "Route B has been selected in this demo."}
-              {status === "cancelled" &&
-                "The trip has been marked as cancelled in this demo."}
+              {status === "approved" && t("approvedLocally")}
+              {status === "changed" && t("routeSelectedDemo")}
+              {status === "cancelled" && t("tripCancelledDemo")}
             </p>
           </div>
 
           <button className="reset-recommendation" onClick={() => setStatus("pending")} >
-            Reset
+            {t("reset")}
           </button>
         </div>
       )}
