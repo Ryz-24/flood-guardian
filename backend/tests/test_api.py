@@ -1,0 +1,127 @@
+"""Tests for the web API. The agent, the PDF and the email are pretend versions (inside the tests only),
+and each test has its own empty database. Nothing leaves the computer."""
+import pytest
+from fastapi.testclient import TestClient
+
+from app import db, main
+from app.agent import act
+
+TRIP = {"goal": "TEST رحلة مدرسية", "destination": "Wadi Mujib", "departure": "2026-12-17T09:00:00+03:00",
+        "group_size": 18, "group_type": "school", "leader_email": "leader@example.com", "backup_email": "backup@example.com"}
+OPTIONS = [{"id": "delay", "label": "تأجيل الرحلة", "why": "x", "level": None, "extra_min": 0},
+           {"id": "change_route", "label": "اختيار طريق بديل", "why": "x", "level": None, "extra_min": 0},
+           {"id": "cancel", "label": "إلغاء الرحلة", "why": "x", "level": None, "extra_min": 0}]
+ROUTE = {"type": "Feature", "geometry": {"type": "LineString", "coordinates": [[35.9, 31.9], [35.6, 31.4]]},
+         "properties": {"id": "r1"}}
+ALT = {"type": "FeatureCollection", "features": [ROUTE | {"properties": {"id": "r2"}}]}
+
+
+@pytest.fixture
+def api(monkeypatch, tmp_path):
+    monkeypatch.setattr(db, "_engine", None)
+    db.connect(f"sqlite:///{tmp_path / 'test.db'}")
+    main._recent_trips.clear()
+
+    def fake_agent(run_id):                     # what the real agent leaves behind: a run waiting for the leader
+        run = db.get_run(run_id)
+        db.save_run({"run_id": run_id, "status": "awaiting_approval", "trip": run["trip"],
+                     "risk": {"level": 2, "reasons": ["سبب تجريبي"], "numbers": {}},
+                     "proposal": {"options": OPTIONS, "message": "x", "recipients": ["leader@example.com", "backup@example.com"]},
+                     "map": {"route": ROUTE, "alt_routes": ALT, "exits": {"type": "FeatureCollection", "features": []}}},
+                    run["trip_id"])
+    monkeypatch.setattr(main, "run_agent", fake_agent)
+
+    sent = []
+    pdf = tmp_path / "briefing.pdf"
+    pdf.write_bytes(b"%PDF-1.4 test")
+    monkeypatch.setattr(act, "make_briefing_pdf", lambda b: {"ok": True, "source": "test", "data": {"path": str(pdf)}})
+    monkeypatch.setattr(act, "send_email", lambda to, subject, html, files: sent.append((to, subject, files))
+                        or {"ok": True, "source": "test", "data": {}})
+    return TestClient(main.app), sent
+
+
+def new_run(client):
+    r = client.post("/api/trips", json=TRIP)
+    assert r.status_code == 200, r.text
+    return r.json()["run_id"]
+
+
+def test_health(api):
+    client, _ = api
+    assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_a_new_trip_starts_the_agent_and_the_run_can_be_read(api):
+    client, _ = api
+    run_id = new_run(client)
+    run = client.get(f"/api/runs/{run_id}").json()
+    assert run["status"] == "awaiting_approval" and run["risk"]["level"] == 2
+    assert client.get("/api/runs/r_missing").status_code == 404
+
+
+@pytest.mark.parametrize("bad", [{"leader_email": "not-an-email"}, {"goal": ""}, {"departure": "next thursday"},
+                                 {"destination_point": [95, 35]}, {"group_size": 0}])
+def test_bad_trips_are_refused_with_the_reason(api, bad):
+    client, _ = api
+    r = client.post("/api/trips", json=TRIP | bad)
+    assert r.status_code == 422
+
+
+def test_go_ahead_decision_makes_the_pdf_emails_it_and_schedules(api):
+    client, sent = api
+    run_id = new_run(client)
+    r = client.post(f"/api/runs/{run_id}/decision", json={"option_id": "change_route", "route_id": "r2"})
+    assert r.status_code == 200 and r.json()["then"] == "scheduled"
+    run = client.get(f"/api/runs/{run_id}").json()
+    assert run["status"] == "scheduled"
+    kinds = [(e["kind"], e["title"]) for e in run["events"]]
+    assert ("approval", "leader decision") in kinds and ("action", "make_briefing_pdf") in kinds and ("action", "send_email") in kinds
+    [(to, subject, files)] = sent
+    assert to == ["leader@example.com", "backup@example.com"] and files and "Wadi Mujib" in subject
+    pdf = client.get(f"/api/runs/{run_id}/briefing.pdf")
+    assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
+
+
+def test_cancel_ends_the_run(api):
+    client, _ = api
+    run_id = new_run(client)
+    client.post(f"/api/runs/{run_id}/decision", json={"option_id": "cancel"})
+    assert client.get(f"/api/runs/{run_id}").json()["status"] == "done"
+
+
+def test_delay_needs_a_new_time_and_starts_a_new_check(api):
+    client, _ = api
+    run_id = new_run(client)
+    assert client.post(f"/api/runs/{run_id}/decision", json={"option_id": "delay"}).status_code == 422
+    r = client.post(f"/api/runs/{run_id}/decision", json={"option_id": "delay", "new_departure": "2026-12-19T09:00:00+03:00"})
+    nxt = r.json()["next_run_id"]
+    assert nxt and client.get(f"/api/runs/{nxt}").json()["trip"]["departure"] == "2026-12-19T09:00:00+03:00"
+    assert client.get(f"/api/runs/{run_id}").json()["status"] == "done"
+
+
+def test_only_real_options_once_and_only_when_waiting(api):
+    client, _ = api
+    run_id = new_run(client)
+    assert client.post(f"/api/runs/{run_id}/decision", json={"option_id": "go"}).status_code == 400       # not offered
+    assert client.post(f"/api/runs/{run_id}/decision", json={"option_id": "change_route", "route_id": "r9"}).status_code == 422
+    assert client.post(f"/api/runs/{run_id}/decision", json={"option_id": "cancel"}).status_code == 200
+    assert client.post(f"/api/runs/{run_id}/decision", json={"option_id": "cancel"}).status_code == 409   # no second decision
+
+
+def test_no_pdf_before_a_decision(api):
+    client, _ = api
+    assert client.get(f"/api/runs/{new_run(client)}/briefing.pdf").status_code == 404
+
+
+def test_the_log_shows_decisions_with_masked_emails(api):
+    client, _ = api
+    run_id = new_run(client)
+    client.post(f"/api/runs/{run_id}/decision", json={"option_id": "cancel"})
+    [row] = client.get("/api/log").json()
+    assert row["decision"] == "cancel" and row["decided_by"] == "l****r@example.com" and row["risk_level"] == 2
+
+
+def test_too_many_new_trips_are_slowed_down(api, monkeypatch):
+    client, _ = api
+    monkeypatch.setattr(main, "MAX_NEW_TRIPS_PER_HOUR", 2)
+    assert [client.post("/api/trips", json=TRIP).status_code for _ in range(3)] == [200, 200, 429]
