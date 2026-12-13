@@ -21,6 +21,8 @@ EXAMPLE = {
 
 def test_levels_show_number_and_words_and_never_safe():
     assert "المستوى 3" in _level(3) and "مرتفع" in _level(3)
+    assert "المستوى 0" in _level(0) and "معلومات غير كافية" in _level(0)   # 0 = not enough information
+    assert "شديد" not in _level(4)                                          # there is no level 4
     assert "غير معروف" in _level(None)
     assert "آمن" not in _html(EXAMPLE)
 

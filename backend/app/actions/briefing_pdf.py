@@ -22,10 +22,11 @@ from app.tools.common import AMMAN, ToolError, tool
 BACKEND = Path(__file__).resolve().parents[2]
 OUTPUT_DIR = BACKEND / "output" / "briefings"      # backend/output/ is in .gitignore
 
-# The words shown next to each level number. They MUST match the scale in Sondos's risk code:
-# change them here only. We never call any level "safe" (آمن): nobody can promise that.
-LEVEL_LABELS = {1: "منخفض", 2: "متوسط", 3: "مرتفع", 4: "شديد"}
-LEVEL_COLOURS = {1: "#2e7d32", 2: "#f9a825", 3: "#ef6c00", 4: "#c62828"}
+# The words shown next to each level number: the same 0-3 scale as the agent's risk code.
+# 0 means the agent did not have enough information to judge. Change them here only.
+# We never call any level "safe" (آمن): nobody can promise that.
+LEVEL_LABELS = {0: "معلومات غير كافية", 1: "منخفض", 2: "متوسط", 3: "مرتفع"}
+LEVEL_COLOURS = {0: "#616161", 1: "#2e7d32", 2: "#ef6c00", 3: "#c62828"}
 
 
 def _e(value) -> str:

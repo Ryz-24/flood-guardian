@@ -166,9 +166,9 @@ Fill in only the values you need for your part:
 
 | Key | Who needs it | Where it comes from |
 | --- | --- | --- |
-| `ANTHROPIC_API_KEY` | Sondos | The team's Anthropic account |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Sondos | Google AI Studio (free tier), made by a team member aged 18+ |
 | `ORS_API_KEY` | Ruba, Sondos | Free account at openrouteservice.org. Each person can make their own. |
-| `SMTP_USER`, `SMTP_APP_PASSWORD` | Ruba | The team Gmail |
+| `EMAIL_FROM`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` | Ruba | The team Gmail's Google Cloud project; then run `python scripts/gmail_authorize.py` to fill `GMAIL_REFRESH_TOKEN` |
 | Everything else | Nobody yet | Leave as it is |
 
 **Rules for keys:**

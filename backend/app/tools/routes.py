@@ -21,6 +21,8 @@ ORS_URL = "https://api.heigit.org/openrouteservice/v2/directions/{profile}/geojs
 MAX_ALTERNATIVES = 3            # ORS gives at most 3 routes in total
 ALTERNATIVES_MAX_KM = 100       # ORS only computes alternatives for routes up to 100 km
 MAPS_MAX_WAYPOINTS = 3          # Google Maps links: 3 stops in between on phones (9 on computers)
+SAME_ROUTE_KM = 0.5             # two routes this close in length and time are the same choice
+SAME_ROUTE_MIN = 1
 
 
 def _check(point, name: str) -> tuple[float, float]:
@@ -89,9 +91,17 @@ def road_routes(origin, dest, alternatives: int = 3) -> dict:
     if not routes:
         raise ToolError("OpenRouteService found no driving route between these points")
     routes.sort(key=lambda r: r["duration_min"])
-    for i, r in enumerate(routes, start=1):     # r1 is always the fastest
+
+    # ORS sometimes returns two alternatives that differ only by a few metres of road. Offering
+    # both would look like two choices when there is one: keep the first of any such pair.
+    kept = []
+    for r in routes:
+        if not any(abs(r["distance_km"] - k["distance_km"]) <= SAME_ROUTE_KM
+                   and abs(r["duration_min"] - k["duration_min"]) <= SAME_ROUTE_MIN for k in kept):
+            kept.append(r)
+    for i, r in enumerate(kept, start=1):       # r1 is always the fastest
         r["id"] = f"r{i}"
-    return {"count": len(routes), "note": note, "routes": routes}
+    return {"count": len(kept), "note": note, "dropped_duplicates": len(routes) - len(kept), "routes": kept}
 
 
 def maps_link(origin, dest, waypoints=(), mode: str = "driving") -> str:

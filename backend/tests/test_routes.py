@@ -60,6 +60,13 @@ def test_short_trip_asks_for_alternatives_and_sorts_fastest_first(fake_ors):
     assert [(x["id"], x["duration_min"]) for x in r["data"]["routes"]] == [("r1", 55), ("r2", 70)]
 
 
+def test_near_identical_routes_count_once(fake_ors):
+    fake_ors["answers"] = [{"features": [fake_route(67, 83.3), fake_route(91, 91.4), fake_route(91, 91.4)]}]
+    d = road_routes(AMMAN, MUJIB)["data"]
+    assert d["count"] == 2 and d["dropped_duplicates"] == 1
+    assert [x["id"] for x in d["routes"]] == ["r1", "r2"]
+
+
 def test_long_trip_asks_for_one_route(fake_ors):
     fake_ors["answers"] = [{"features": [fake_route(240, 330)]}]
     r = road_routes(AMMAN, AQABA)
