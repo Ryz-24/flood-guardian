@@ -1,221 +1,122 @@
-"""Ask the AI to assess trip risk using the tools real results."""
+"""The AI risk decision: Gemini reads the tool results and chooses a level from 0 to 3.
+
+Levels: 0 = not enough information to judge, 1 = low, 2 = medium, 3 = high.
+The numbers shown with the decision come from the tools (risk/metrics.py), never from the AI.
+This function never crashes the agent: if the AI can't answer, the result is level 0 with the
+reason, because "we could not judge" must reach the leader, never silence or a guess.
+"""
+from __future__ import annotations
 
 import json
-import re
 from typing import Any
 
-from app.config import get
+from app.agent.gemini import AIError, ask_json
 from app.risk.metrics import summarize_risk_numbers
-from app.tools.common import ToolError, http_json
 
+# Without these the risk cannot be judged at all (the AI must answer level 0).
+CRITICAL_TOOLS = ("rain_forecast", "upstream_basin", "official_warnings", "waterways_near")
+# Useful when present. Trips without a start point have no routes or road crossings.
+OPTIONAL_TOOLS = ("geocode", "road_routes", "rain_ensemble", "elevation", "find_exit")
 
-ANTHROPIC_MESSAGES_URL = "https://api.anthropic.com/v1/messages"
+# Only these trip facts go to the AI. Never names or email addresses: the free tier may be read by people.
+TRIP_FACTS_FOR_AI = ("goal", "destination", "start_point", "departure", "duration_h", "group_size",
+                     "group_type", "notes")
 
-REQUIRED_TOOLS = (
-    "geocode",
-    "road_routes",
-    "waterways_near",
-    "road_crossings",
-    "upstream_basin",
-    "rain_forecast",
-    "rain_ensemble",
-    "elevation",
-    "official_warnings",
-)
-
-
-class RiskDecisionError(Exception):
-    """Raised when a valid AI risk decision cannot be produced."""
-
+# Map shapes and long point lists: useless to the AI and expensive to send.
+DROP_KEYS = {"line", "polygon", "polygons", "geometry", "route", "outline", "sample_points", "cap_url", "feed_urls"}
 
 SYSTEM_PROMPT = """
-You are the AI risk assessor for a flash-flood trip planning system.
+You are the flood-risk assessor in a flash-flood trip planning system for Jordan.
+Tools have already measured the evidence: rain forecast over the land that drains to the trip
+area (its "upstream basin"), an ensemble of forecasts, official Jordan Meteorological Department
+warnings, whether trip points lie in or next to a wadi, and where roads cross wadis.
 
-Choose one risk level:
-0 = insufficient information to assess
+Choose exactly one risk level:
+0 = not enough information to judge
 1 = low
 2 = medium
 3 = high
 
-Assess the route, not rainfall alone. Consider:
-- rainfall over upstream basins and its forecast timing;
-- ensemble share and rainfall totals;
-- whether the route crosses or approaches a wadi;
-- bridges, fords, and other road crossings;
-- terrain and elevation evidence;
-- official warnings and whether their affected area matches the route;
-- group type and group size.
+Rules:
+- Use only the evidence given. Do not invent measurements, warnings, road conditions or thresholds.
+- Rain far upstream can flood a dry wadi: weigh rain over the whole basin, not only at the spot.
+- If any tool listed in "critical_gaps" failed or is missing, choose level 0 and name what is missing.
+- If the evidence conflicts too much to judge responsibly, choose level 0 and explain the conflict.
+- An official warning that covers the trip area and mentions rain or floods is a serious signal.
+- Never describe a place, route or level as safe ("آمن"). Low risk is not safety.
+- Level 0 is never low risk and never permission to go.
+- Write every reason in clear Arabic for a trip leader, one short sentence each, 2 to 5 reasons.
+""".strip()
 
-Do not invent measurements, warnings, road conditions, or thresholds.
-
-Return level 0 if required information is missing, a required tool failed,
-or the evidence is too incomplete or conflicting to assess responsibly.
-For level 0, list the missing or conflicting information in the reasons.
-Never describe level 0 as low risk or as permission to go.
-
-Use:
-- level 1 only when available evidence supports low risk;
-- level 2 when evidence indicates a meaningful but not highest risk;
-- level 3 when evidence indicates high risk, such as a relevant severe
-  official warning, a road closure, or multiple serious flood signals.
-
-Return only one JSON object with exactly these keys:
-{
-  "level": 0,
-  "reasons": ["Arabic reason"],
-  "numbers": {}
+ANSWER_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "level": {"type": "INTEGER"},
+        "reasons": {"type": "ARRAY", "items": {"type": "STRING"}},
+    },
+    "required": ["level", "reasons"],
 }
 
-The level must be an integer from 0 to 3.
-Write user-facing reasons in Arabic.
-The application will replace "numbers" with values calculated from tool results.
-"""
+
+def trip_for_ai(trip: dict[str, Any]) -> dict[str, Any]:
+    """The trip with only the allowed facts (no emails, no names)."""
+    return {k: trip[k] for k in TRIP_FACTS_FOR_AI if trip.get(k) not in (None, "")}
 
 
-def _tool_gaps(
-    tool_results: dict[str, Any],
-) -> list[str]:
-    """Return required tool names that failed or have no result."""
-    gaps = []
-
-    for name in REQUIRED_TOOLS:
-        result = tool_results.get(name)
-
-        if not isinstance(result, dict):
-            gaps.append(f"{name}: missing result")
-        elif result.get("ok") is not True:
-            error = result.get("error", "tool failed")
-            gaps.append(f"{name}: {error}")
-
-    return gaps
-
-
-def _compact(value: Any) -> Any:
-    """Drop large map geometries before sending evidence to the AI."""
+def compact(value: Any) -> Any:
+    """Drop map shapes and cut long lists before sending evidence to the AI."""
     if isinstance(value, dict):
-        compacted = {}
-
-        for key, item in value.items():
-            if key in {"line", "polygon", "geometry", "route"}:
-                continue
-            compacted[key] = _compact(item)
-
-        return compacted
-
+        return {k: compact(v) for k, v in value.items() if k not in DROP_KEYS}
     if isinstance(value, list):
-        return [_compact(item) for item in value[:100]]
-
+        return [compact(v) for v in value[:60]]
     return value
 
 
-def _parse_json(text: str) -> dict[str, Any]:
-    cleaned = text.strip()
-    cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
-    cleaned = re.sub(r"\s*```$", "", cleaned)
-
-    try:
-        value = json.loads(cleaned)
-    except json.JSONDecodeError:
-        start = cleaned.find("{")
-        end = cleaned.rfind("}")
-
-        if start < 0 or end <= start:
-            raise RiskDecisionError("AI did not return a JSON decision")
-
-        try:
-            value = json.loads(cleaned[start:end + 1])
-        except json.JSONDecodeError as exc:
-            raise RiskDecisionError("AI returned invalid JSON") from exc
-
-    if not isinstance(value, dict):
-        raise RiskDecisionError("AI response must be a JSON object")
-
-    return value
+def tool_gaps(tool_results: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """(critical gaps, optional gaps): tools that failed or never ran, with the reason."""
+    def gap(name):
+        r = tool_results.get(name)
+        if not isinstance(r, dict):
+            return f"{name}: did not run"
+        if r.get("ok") is not True:
+            return f"{name}: {r.get('error', 'failed')}"
+        return None
+    critical = [g for g in map(gap, CRITICAL_TOOLS) if g]
+    optional = [g for g in map(gap, OPTIONAL_TOOLS) if g and not g.endswith("did not run")]
+    return critical, optional
 
 
-def decide_risk(
-    trip: dict[str, Any],
-    tool_results: dict[str, Any],
-) -> dict[str, Any]:
-    """Return the AI-selected risk level and tool-calculated numbers."""
+def _level_zero(numbers: dict, reasons: list[str], problem: str | None = None) -> dict[str, Any]:
+    out = {"level": 0, "reasons": reasons, "numbers": numbers}
+    if problem:
+        out["problem"] = problem
+    return out
 
-    api_key = get("ANTHROPIC_API_KEY").strip()
-    model = get("ANTHROPIC_MODEL").strip()
 
-    if not api_key:
-        raise RiskDecisionError("ANTHROPIC_API_KEY is missing from .env")
-
-    if not model:
-        raise RiskDecisionError("ANTHROPIC_MODEL is missing from .env")
-
+def decide_risk(trip: dict[str, Any], tool_results: dict[str, Any]) -> dict[str, Any]:
+    """Return {"level": 0-3, "reasons": [Arabic], "numbers": {...}} (+ "problem" if the AI failed)."""
     numbers = summarize_risk_numbers(tool_results)
-
+    critical, optional = tool_gaps(tool_results)
     evidence = {
-        "trip": trip,
-        "tool_gaps": _tool_gaps(tool_results),
-        "tool_results": _compact(tool_results),
+        "trip": trip_for_ai(trip),
+        "critical_gaps": critical,
+        "optional_gaps": optional,
         "measured_numbers": numbers,
+        "tool_results": compact({k: v for k, v in tool_results.items()}),
     }
-
     try:
-        response = http_json(
-            "POST",
-            ANTHROPIC_MESSAGES_URL,
-            headers={
-                "x-api-key": api_key,
-                "anthropic-version": "2023-06-01",
-                "content-type": "application/json",
-            },
-            json={
-                "model": model,
-                "max_tokens": 700,
-                "system": SYSTEM_PROMPT,
-                "messages": [
-                    {
-                        "role": "user",
-                        "content": json.dumps(
-                            evidence,
-                            ensure_ascii=False,
-                        ),
-                    }
-                ],
-            },
-        )
-    except ToolError as exc:
-        raise RiskDecisionError(
-            f"AI service request failed: {exc}"
-        ) from exc
+        answer = ask_json(SYSTEM_PROMPT, json.dumps(evidence, ensure_ascii=False), ANSWER_SCHEMA)
+    except AIError as e:
+        return _level_zero(numbers, ["تعذّر الحصول على تقييم الذكاء الاصطناعي الآن، لذلك لا يمكن الحكم على الخطر."], str(e))
 
-    text_blocks = [
-        block.get("text", "")
-        for block in response.get("content", [])
-        if block.get("type") == "text"
-    ]
-
-    if not text_blocks:
-        raise RiskDecisionError("AI returned no text decision")
-
-    decision = _parse_json("\n".join(text_blocks))
-
-    level = decision.get("level")
-    reasons = decision.get("reasons")
-
+    level, reasons = answer.get("level"), answer.get("reasons")
     if type(level) is not int or level not in (0, 1, 2, 3):
-        raise RiskDecisionError(
-            "AI risk level must be the integer 0, 1, 2, or 3" 
-        )
-
-    if (
-        not isinstance(reasons, list)
-        or not reasons
-        or not all(isinstance(reason, str) for reason in reasons)
-    ):
-        raise RiskDecisionError(
-            "AI must return a non-empty list of reasons"
-        )
-
-    return {
-        "level": level,
-        "reasons": reasons,
-        "numbers": numbers,
-    }
+        return _level_zero(numbers, ["أعاد الذكاء الاصطناعي مستوى خطر غير صالح، لذلك لا يمكن الحكم على الخطر."],
+                           f"invalid level from the AI: {level!r}")
+    if not isinstance(reasons, list) or not reasons or not all(isinstance(r, str) and r.strip() for r in reasons):
+        return _level_zero(numbers, ["لم يذكر الذكاء الاصطناعي أسباباً لتقييمه، لذلك لا يمكن الحكم على الخطر."],
+                           "the AI gave no reasons")
+    if critical and level != 0:      # the rule in the prompt, enforced in code too
+        return _level_zero(numbers, ["معلومات أساسية ناقصة: " + "؛ ".join(critical)],
+                           f"the AI chose level {level} although critical tools were missing")
+    return {"level": level, "reasons": [r.strip() for r in reasons], "numbers": numbers}

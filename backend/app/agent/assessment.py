@@ -7,74 +7,34 @@ from app.agent.decision import decide_risk
 from app.tools.common import now_iso
 
 
+def _option(option_id: str, label: str, why: str, level) -> dict[str, Any]:
+    # "level" is the risk AFTER this choice. It is only filled when the tools have checked it
+    # (e.g. "go" keeps today's checked level); otherwise None until the agent re-checks it.
+    return {"id": option_id, "label": label, "why": why, "level": level, "extra_min": 0}
+
+
 def _make_options(level: int) -> list[dict[str, Any]]:
+    cancel = _option("cancel", "إلغاء الرحلة", "لا يتعرض أحد لأي خطر من السيول.", None)
     if level == 0:
         return [
-            {
-                "id": "complete_information",
-                "label": "Complete missing information",
-                "level": 0,
-                "extra_min": 0,
-            },
-            {
-                "id": "cancel",
-                "label": "Cancel the trip",
-                "level": 0,
-                "extra_min": 0,
-            },
+            _option("complete_information", "إكمال المعلومات الناقصة",
+                    "لا يمكن تقييم الخطر قبل توفر المعلومات الناقصة.", None),
+            cancel,
         ]
-
     if level == 1:
         return [
-            {
-                "id": "go",
-                "label": "Approve the plan",
-                "level": 1,
-                "extra_min": 0,
-            },
-            {
-                "id": "cancel",
-                "label": "Cancel the trip",
-                "level": 1,
-                "extra_min": 0,
-            },
+            _option("go", "اعتماد الخطة كما هي", "التقييم الحالي منخفض الخطر، مع متابعة الطقس حتى موعد الرحلة.", 1),
+            cancel,
         ]
-
     if level == 2:
         return [
-            {
-                "id": "delay",
-                "label": "Delay the trip",
-                "level": 1,
-                "extra_min": 0,
-            },
-            { 
-                "id": "change_route",
-                "label": "Choose an alternative route",
-                "level": 1,
-                "extra_min": 0,
-            },
-            {
-                "id": "cancel",
-                "label": "Cancel the trip",
-                "level": 2,
-                "extra_min": 0,
-            },
+            _option("delay", "تأجيل الرحلة", "قد يقل الخطر في وقت لاحق؛ سيعاد الفحص للموعد الجديد.", None),
+            _option("change_route", "اختيار طريق بديل", "طريق لا يقطع الأودية نفسها قد يقلل الخطر؛ سيُفحص قبل اعتماده.", None),
+            cancel,
         ]
-
     return [
-        {
-            "id": "cancel",
-            "label": "Cancel the trip",
-            "level": 1,
-            "extra_min": 0,
-        },
-        {
-            "id": "delay",
-            "label": "Delay the trip",
-            "level": 1,
-            "extra_min": 0,
-        },
+        cancel,
+        _option("delay", "تأجيل الرحلة", "الخطر مرتفع في الموعد الحالي؛ سيعاد الفحص للموعد الجديد.", None),
     ]
 
 
@@ -84,9 +44,9 @@ def build_run(
 ) -> dict[str, Any]:
     """Create the run object returned by GET /api/runs/{id}."""
 
+    # As in the contract: start_point is optional (a trip can be "just go to this wadi").
     required_trip_fields = (
         "goal",
-        "start_point",
         "departure",
         "leader_email",
     )
@@ -100,8 +60,8 @@ def build_run(
         risk = {
             "level": 0,
             "reasons": [
-                "Missing trip information: "
-                + ", ".join(missing_trip_fields)
+                "معلومات الرحلة ناقصة: "
+                + "، ".join(missing_trip_fields)
             ],
             "numbers": {},
         }
@@ -141,14 +101,9 @@ def build_run(
     })
 
     if risk["level"] == 0:
-        proposal_message = (
-            "There is not enough information to assess this trip. "
-            "Complete the missing information before treating the route as safe."
-        )
+        proposal_message = "لا تتوفر معلومات كافية لتقييم هذه الرحلة. أكمل المعلومات الناقصة قبل اتخاذ القرار."
     else:
-        proposal_message = (
-            "Review the risk assessment and choose how to proceed."
-        )
+        proposal_message = "راجع تقييم الخطر واختر كيف تريد المتابعة."
 
     routes_data = (
         tool_results.get("road_routes", {})
