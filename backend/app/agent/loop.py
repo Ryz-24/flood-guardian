@@ -40,32 +40,46 @@ def _when(text: str) -> datetime:
     return t if t.tzinfo else t.replace(tzinfo=AMMAN)
 
 
-def _summary(name: str, r: dict) -> str:
-    """One short Arabic line for the timeline."""
+def _summary(name: str, r: dict) -> tuple[str, str]:
+    """One short line for the timeline, as (Arabic, English)."""
     if not r.get("ok"):
-        return "تعذّر: " + str(r.get("error", ""))[:160]
+        error = str(r.get("error", ""))[:160]
+        return "تعذّر: " + error, "Failed: " + error
     d = r["data"]
-    backup = " (من الخريطة الاحتياطية)" if str(d.get("answered_by", "")).startswith("hydrorivers") else ""
+    backup = str(d.get("answered_by", "")).startswith("hydrorivers")
+    b_ar, b_en = (" (من الخريطة الاحتياطية)", " (from the backup map)") if backup else ("", "")
     if name.startswith("geocode"):
-        return f"{d['name']} ({d['lat']}, {d['lon']})"
+        line = f"{d['name']} ({d['lat']}, {d['lon']})"
+        return line, line
     if name == "road_routes":
-        return f"{d['count']} طريق، الأسرع {d['routes'][0]['duration_min']} دقيقة"
+        n, fastest = d["count"], d["routes"][0]["duration_min"]
+        return f"{n} طريق، الأسرع {fastest} دقيقة", f"{n} route(s), the fastest takes {fastest} min"
     if name.startswith("road_crossings"):
-        return f"{d['count']} نقطة يقطع فيها الطريق وادياً" + backup
+        n = d["count"]
+        return f"{n} نقطة يقطع فيها الطريق وادياً" + b_ar, f"{n} place(s) where the road crosses a wadi" + b_en
     if name == "waterways_near":
-        return ("الوجهة داخل مجرى وادٍ أو بجانبه" if d["any_in_wadi"] else "لا يوجد مجرى وادٍ بجانب الوجهة") + backup
+        if d["any_in_wadi"]:
+            return "الوجهة داخل مجرى وادٍ أو بجانبه" + b_ar, "The destination is in or next to a wadi channel" + b_en
+        return "لا يوجد مجرى وادٍ بجانب الوجهة" + b_ar, "No wadi channel next to the destination" + b_en
     if name == "upstream_basin":
-        return f"مساحة الأرض التي تصب في الوجهة {d['area_km2']} كم²"
+        a = d["area_km2"]
+        return f"مساحة الأرض التي تصب في الوجهة {a} كم²", f"Land draining to the destination: {a} km²"
     if name in ("rain_forecast", "rain_history"):
-        return f"أقصى مطر خلال 3 ساعات {d['max_3h_mm']} ملم، المجموع {d['total_mm']} ملم"
+        m, t = d["max_3h_mm"], d["total_mm"]
+        return f"أقصى مطر خلال 3 ساعات {m} ملم، المجموع {t} ملم", f"Most rain in 3 hours: {m} mm, total {t} mm"
     if name == "rain_ensemble":
-        return f"{round(d['share_above'] * 100)}% من التوقعات تتجاوز {d['threshold_3h_mm']} ملم خلال 3 ساعات"
+        share, th = round(d["share_above"] * 100), d["threshold_3h_mm"]
+        return (f"{share}% من التوقعات تتجاوز {th} ملم خلال 3 ساعات",
+                f"{share}% of the forecasts go above {th} mm in 3 hours")
     if name == "official_warnings":
-        return f"{d['count']} تحذير رسمي في وقت الرحلة"
+        n = d["count"]
+        return f"{n} تحذير رسمي في وقت الرحلة", f"{n} official warning(s) during the trip"
     if name == "find_exit":
-        return (f"مكان مرتفع {d['climb_m']} م على بعد {d['walk_min']} دقيقة مشياً" if d["found"]
-                else "لم يُعثر على مكان مرتفع قريب")
-    return "تم"
+        if d["found"]:
+            return (f"مكان مرتفع {d['climb_m']} م على بعد {d['walk_min']} دقيقة مشياً",
+                    f"High ground {d['climb_m']} m up, {d['walk_min']} min on foot")
+        return "لم يُعثر على مكان مرتفع قريب", "No nearby high ground was found"
+    return "تم", "Done"
 
 
 class _Recorder:
@@ -74,10 +88,13 @@ class _Recorder:
     def __init__(self, run_id: str):
         self.run_id, self.results = run_id, {}
 
-    def note(self, kind: str, title: str, detail: str, **extra) -> None:
+    def note(self, kind: str, title: str, detail: str | tuple[str, str], **extra) -> None:
+        # detail is Arabic, or (Arabic, English): the English copy goes in "detail_en" for the English page
+        if isinstance(detail, tuple):
+            detail, extra["detail_en"] = detail
         db.add_event(self.run_id, {"kind": kind, "title": title, "detail": detail, **extra})
 
-    def call(self, name: str, why: str, fn: Callable, *args, **kwargs) -> dict:
+    def call(self, name: str, why: str | tuple[str, str], fn: Callable, *args, **kwargs) -> dict:
         tool = name.split(":")[0]
         self.note("tool_call", name, why, tool=tool)
         started = time.monotonic()
@@ -93,7 +110,8 @@ def _place(rec: _Recorder, value, role: str, why: str):
     """A place is either [lat, lon] (clicked on the map) or a name to look up. Returns (lat, lon, name) or None."""
     if isinstance(value, (list, tuple)) and len(value) == 2:
         lat, lon = float(value[0]), float(value[1])
-        rec.note("tool_result", f"geocode:{role}", f"مكان محدد على الخريطة ({lat}, {lon})", tool="map")
+        rec.note("tool_result", f"geocode:{role}", (f"مكان محدد على الخريطة ({lat}, {lon})", f"Place picked on the map ({lat}, {lon})"),
+                 tool="map")
         return lat, lon, role
     if isinstance(value, str) and value.strip():
         r = rec.call(f"geocode:{role}", why, geocode, value)
@@ -103,19 +121,23 @@ def _place(rec: _Recorder, value, role: str, why: str):
 
 
 def _plan(trip: dict, has_start: bool, is_past: bool) -> list[dict]:
-    steps = [("geocode", "تحديد مكان الوجهة على الخريطة")]
+    steps = [("geocode", "تحديد مكان الوجهة على الخريطة", "Find the destination on the map")]
     if has_start:
-        steps += [("road_routes", "إيجاد الطرق من نقطة الانطلاق إلى الوجهة"),
-                  ("road_crossings", "فحص الأماكن التي تقطع فيها الطرق الأودية")]
-    steps += [("waterways_near", "هل الوجهة داخل مجرى وادٍ أو بجانبه؟"),
-              ("upstream_basin", "تحديد كل الأرض التي تصب مياهها في الوجهة"),
-              ("rain_history" if is_past else "rain_forecast", "كمية المطر فوق هذه الأرض وقت الرحلة")]
+        steps += [("road_routes", "إيجاد الطرق من نقطة الانطلاق إلى الوجهة", "Find the roads from the start to the destination"),
+                  ("road_crossings", "فحص الأماكن التي تقطع فيها الطرق الأودية", "Check where the roads cross wadis")]
+    steps += [("waterways_near", "هل الوجهة داخل مجرى وادٍ أو بجانبه؟", "Is the destination in or next to a wadi channel?"),
+              ("upstream_basin", "تحديد كل الأرض التي تصب مياهها في الوجهة",
+               "Find all the land whose water drains to the destination"),
+              ("rain_history" if is_past else "rain_forecast", "كمية المطر فوق هذه الأرض وقت الرحلة",
+               "How much rain falls on this land during the trip")]
     if not is_past:
-        steps.append(("rain_ensemble", "مدى ثقة توقعات المطر"))
-    steps += [("official_warnings", "تحذيرات دائرة الأرصاد الجوية الرسمية"),
-              ("find_exit", "أقرب مكان مرتفع يمكن المشي إليه من الوجهة"),
-              ("AI risk assessment", "تقييم الخطر بالذكاء الاصطناعي من كل الأدلة")]
-    return [{"step": i, "tool": t, "why": w} for i, (t, w) in enumerate(steps, start=1)]
+        steps.append(("rain_ensemble", "مدى ثقة توقعات المطر", "How sure the rain forecasts are"))
+    steps += [("official_warnings", "تحذيرات دائرة الأرصاد الجوية الرسمية",
+               "Official warnings from the Jordan Meteorological Department"),
+              ("find_exit", "أقرب مكان مرتفع يمكن المشي إليه من الوجهة", "The nearest high ground you can walk to"),
+              ("AI risk assessment", "تقييم الخطر بالذكاء الاصطناعي من كل الأدلة",
+               "AI risk assessment from all the evidence")]
+    return [{"step": i, "tool": t, "why": ar, "why_en": en} for i, (t, ar, en) in enumerate(steps, start=1)]
 
 
 def start_run(trip_id: str, kind: str = "plan") -> str:
@@ -142,7 +164,8 @@ def run_agent(run_id: str) -> dict[str, Any]:
 def _run(run_id: str, trip: dict, trip_id: str, kind: str, rec: _Recorder) -> dict[str, Any]:
     missing = missing_fields(trip)
     if missing:                                                  # nothing to check: level 0 straight away
-        rec.note("risk", "trip risk", "معلومات الرحلة ناقصة: " + "، ".join(missing))
+        rec.note("risk", "trip risk", ("معلومات الرحلة ناقصة: " + "، ".join(missing),
+                                       "Trip details are missing: " + ", ".join(missing)))
         final = build_run(trip, {}, run_id=run_id)
         db.save_run(final, trip_id, kind)
         return db.get_run(run_id)
@@ -158,60 +181,71 @@ def _run(run_id: str, trip: dict, trip_id: str, kind: str, rec: _Recorder) -> di
     db.set_status(run_id, "planning")
     plan = _plan(trip, bool(trip.get("start_point")), is_past)
     db.save_run({"run_id": run_id, "status": "planning", "trip": trip, "plan": plan, "window": window}, trip_id, kind)
-    rec.note("plan", "plan", "، ".join(s["tool"] for s in plan))
+    rec.note("plan", "plan", ("، ".join(s["tool"] for s in plan), ", ".join(s["tool"] for s in plan)))
 
     # running_tools
     db.set_status(run_id, "running_tools")
     places = {}
     dest = _place(rec, trip.get("destination_point") or trip.get("destination") or trip["goal"], "destination",
-                  "تحديد مكان الوجهة على الخريطة")
+                  ("تحديد مكان الوجهة على الخريطة", "Find the destination on the map"))
     if dest is None:
-        rec.note("risk", "trip risk", "لم نتمكن من تحديد مكان الوجهة")
+        rec.note("risk", "trip risk", ("لم نتمكن من تحديد مكان الوجهة", "The destination could not be found on the map"))
         final = build_run(trip, rec.results, run_id=run_id, plan=plan)
         db.save_run(final | {"window": window}, trip_id, kind)
         return db.get_run(run_id)
     places["destination"] = dest
     d_lat, d_lon = dest[0], dest[1]
 
-    start_place = _place(rec, trip.get("start_point"), "start", "تحديد نقطة الانطلاق") if trip.get("start_point") else None
+    start_place = _place(rec, trip.get("start_point"), "start", ("تحديد نقطة الانطلاق", "Find the start point")) if trip.get("start_point") else None
     check_points = [(d_lat, d_lon)]
     if start_place:
         places["start"] = start_place
         check_points.append((start_place[0], start_place[1]))
-        routes = rec.call("road_routes", "إيجاد الطرق من نقطة الانطلاق إلى الوجهة", road_routes,
+        routes = rec.call("road_routes", ("إيجاد الطرق من نقطة الانطلاق إلى الوجهة", "Find the roads from the start to the destination"),
+                          road_routes,
                           (start_place[0], start_place[1]), (d_lat, d_lon))
         for r in routes["data"]["routes"] if routes["ok"] else []:
-            rec.call(f"road_crossings:{r['id']}", f"فحص الأودية على الطريق {r['id']}", road_crossings,
+            rec.call(f"road_crossings:{r['id']}", (f"فحص الأودية على الطريق {r['id']}", f"Check the wadis on road {r['id']}"),
+                     road_crossings,
                      latlon_points(r["line"]))
 
-    rec.call("waterways_near", "هل الوجهة داخل مجرى وادٍ أو بجانبه؟", waterways_near, [(d_lat, d_lon)])
-    basin = rec.call("upstream_basin", "تحديد كل الأرض التي تصب مياهها في الوجهة", upstream_basin,
+    rec.call("waterways_near", ("هل الوجهة داخل مجرى وادٍ أو بجانبه؟", "Is the destination in or next to a wadi channel?"),
+             waterways_near, [(d_lat, d_lon)])
+    basin = rec.call("upstream_basin", ("تحديد كل الأرض التي تصب مياهها في الوجهة",
+                                      "Find all the land whose water drains to the destination"), upstream_basin,
                      d_lat, d_lon, samples=BASIN_SAMPLES)
     rain_points = [tuple(p) for p in basin["data"]["sample_points"]] if basin["ok"] else [(d_lat, d_lon)]
 
     if is_past:
-        rec.call("rain_forecast", "كمية المطر التي هطلت فعلاً فوق هذه الأرض في ذلك اليوم", rain_history,
+        rec.call("rain_forecast", ("كمية المطر التي هطلت فعلاً فوق هذه الأرض في ذلك اليوم",
+                                  "How much rain actually fell on this land that day"), rain_history,
                  rain_points, start.date())
     else:
-        rec.call("rain_forecast", "كمية المطر المتوقعة فوق هذه الأرض وقت الرحلة", rain_forecast,
+        rec.call("rain_forecast", ("كمية المطر المتوقعة فوق هذه الأرض وقت الرحلة",
+                                  "How much rain is expected on this land during the trip"), rain_forecast,
                  rain_points, start, end)
         if start.date() <= date.today() + timedelta(days=ENSEMBLE_MAX_DAYS):
-            rec.call("rain_ensemble", "مدى ثقة توقعات المطر", rain_ensemble, rain_points, start, end)
+            rec.call("rain_ensemble", ("مدى ثقة توقعات المطر", "How sure the rain forecasts are"), rain_ensemble, rain_points, start, end)
         else:
-            rec.note("tool_result", "rain_ensemble", f"لم يُفحص: الرحلة بعد أكثر من {ENSEMBLE_MAX_DAYS} أيام",
+            rec.note("tool_result", "rain_ensemble", (f"لم يُفحص: الرحلة بعد أكثر من {ENSEMBLE_MAX_DAYS} أيام",
+                      f"Not checked: the trip is more than {ENSEMBLE_MAX_DAYS} days away"),
                      tool="rain_ensemble", ok=None)
 
-    rec.call("official_warnings", "تحذيرات دائرة الأرصاد الجوية الرسمية", official_warnings,
+    rec.call("official_warnings", ("تحذيرات دائرة الأرصاد الجوية الرسمية",
+                                  "Official warnings from the Jordan Meteorological Department"), official_warnings,
              check_points, start.isoformat(), end.isoformat())
-    rec.call("find_exit", "أقرب مكان مرتفع يمكن المشي إليه من الوجهة", find_exit, d_lat, d_lon)
+    rec.call("find_exit", ("أقرب مكان مرتفع يمكن المشي إليه من الوجهة", "The nearest high ground you can walk to"),
+             find_exit, d_lat, d_lon)
 
     # the AI decision (Gemini), then the options for the leader
-    rec.note("tool_call", "AI risk assessment", "تقييم الخطر بالذكاء الاصطناعي من كل الأدلة", tool="gemini")
+    rec.note("tool_call", "AI risk assessment", ("تقييم الخطر بالذكاء الاصطناعي من كل الأدلة",
+                                                 "AI risk assessment from all the evidence"), tool="gemini")
     started = time.monotonic()
     final = build_run(trip, rec.results, run_id=run_id, plan=plan, places=places)
     risk = final["risk"]
-    rec.note("risk", "trip risk", f"المستوى {risk['level']}: " + " | ".join(risk["reasons"]),
+    rec.note("risk", "trip risk", (f"المستوى {risk['level']}: " + " | ".join(risk["reasons"]),
+                                   f"Level {risk['level']}: " + " | ".join(risk.get("reasons_en") or risk["reasons"])),
              ms=round((time.monotonic() - started) * 1000), problem=risk.get("problem"))
     db.save_run(final | {"window": window}, trip_id, kind)
-    rec.note("approval", "waiting for the leader", "بانتظار قرار قائد الرحلة")
+    rec.note("approval", "waiting for the leader", ("بانتظار قرار قائد الرحلة", "Waiting for the trip leader's decision"))
     return db.get_run(run_id)

@@ -105,7 +105,7 @@ function Dashboard() {
               </div>
               <div>
                 <h4>{w("act_risk")}</h4>
-                <p>{a.detail}</p>
+                <p>{(i18n.language !== "ar" && a.detail_en) || a.detail}</p> {/* [wiring] English copy when the page is in English */}
                 <span><Clock size={12} /> {shortTime(a.at, i18n.language)}</span>
               </div>
             </div>
@@ -147,7 +147,7 @@ function Dashboard() {
               <span className={`activity-dot ${a.kind === "error" ? "red-dot" : a.kind === "action" ? "green-dot" : "blue-dot"}`}></span>
               <div>
                 <strong>{w(`act_${a.kind}`)}</strong>
-                <p>{a.detail}</p>
+                <p>{(i18n.language !== "ar" && a.detail_en) || a.detail}</p> {/* [wiring] English copy when the page is in English */}
               </div>
               <small>{shortTime(a.at, i18n.language)}</small>
             </div>

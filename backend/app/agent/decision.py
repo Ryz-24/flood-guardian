@@ -43,9 +43,10 @@ Rules:
 - If any tool listed in "critical_gaps" failed or is missing, choose level 0 and name what is missing.
 - If the evidence conflicts too much to judge responsibly, choose level 0 and explain the conflict.
 - An official warning that covers the trip area and mentions rain or floods is a serious signal.
-- Never describe a place, route or level as safe ("آمن"). Low risk is not safety.
+- Never describe a place, route or level as safe ("آمن" / "safe"), in either language. Low risk is not safety.
 - Level 0 is never low risk and never permission to go.
-- Write every reason in clear Arabic for a trip leader, one short sentence each, 2 to 5 reasons.
+- Write every reason in clear Arabic for a trip leader, one short sentence each, 2 to 5 reasons, in "reasons".
+- Put the same reasons, in the same order, in clear English in "reasons_en".
 """.strip()
 
 ANSWER_SCHEMA = {
@@ -53,8 +54,9 @@ ANSWER_SCHEMA = {
     "properties": {
         "level": {"type": "INTEGER"},
         "reasons": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "reasons_en": {"type": "ARRAY", "items": {"type": "STRING"}},
     },
-    "required": ["level", "reasons"],
+    "required": ["level", "reasons", "reasons_en"],
 }
 
 
@@ -86,15 +88,17 @@ def tool_gaps(tool_results: dict[str, Any]) -> tuple[list[str], list[str]]:
     return critical, optional
 
 
-def _level_zero(numbers: dict, reasons: list[str], problem: str | None = None) -> dict[str, Any]:
-    out = {"level": 0, "reasons": reasons, "numbers": numbers}
+def _level_zero(numbers: dict, reasons: list[str], reasons_en: list[str],
+                problem: str | None = None) -> dict[str, Any]:
+    out = {"level": 0, "reasons": reasons, "reasons_en": reasons_en, "numbers": numbers}
     if problem:
         out["problem"] = problem
     return out
 
 
 def decide_risk(trip: dict[str, Any], tool_results: dict[str, Any]) -> dict[str, Any]:
-    """Return {"level": 0-3, "reasons": [Arabic], "numbers": {...}} (+ "problem" if the AI failed)."""
+    """Return {"level": 0-3, "reasons": [Arabic], "reasons_en": [English], "numbers": {...}}
+    (+ "problem" if the AI failed)."""
     numbers = summarize_risk_numbers(tool_results)
     critical, optional = tool_gaps(tool_results)
     evidence = {
@@ -107,16 +111,27 @@ def decide_risk(trip: dict[str, Any], tool_results: dict[str, Any]) -> dict[str,
     try:
         answer = ask_json(SYSTEM_PROMPT, json.dumps(evidence, ensure_ascii=False), ANSWER_SCHEMA)
     except AIError as e:
-        return _level_zero(numbers, ["تعذّر الحصول على تقييم الذكاء الاصطناعي الآن، لذلك لا يمكن الحكم على الخطر."], str(e))
+        return _level_zero(numbers, ["تعذّر الحصول على تقييم الذكاء الاصطناعي الآن، لذلك لا يمكن الحكم على الخطر."],
+                           ["The AI assessment could not be obtained right now, so the risk cannot be judged."], str(e))
 
     level, reasons = answer.get("level"), answer.get("reasons")
     if type(level) is not int or level not in (0, 1, 2, 3):
         return _level_zero(numbers, ["أعاد الذكاء الاصطناعي مستوى خطر غير صالح، لذلك لا يمكن الحكم على الخطر."],
+                           ["The AI returned an invalid risk level, so the risk cannot be judged."],
                            f"invalid level from the AI: {level!r}")
     if not isinstance(reasons, list) or not reasons or not all(isinstance(r, str) and r.strip() for r in reasons):
         return _level_zero(numbers, ["لم يذكر الذكاء الاصطناعي أسباباً لتقييمه، لذلك لا يمكن الحكم على الخطر."],
+                           ["The AI gave no reasons for its assessment, so the risk cannot be judged."],
                            "the AI gave no reasons")
     if critical and level != 0:      # the rule in the prompt, enforced in code too
         return _level_zero(numbers, ["معلومات أساسية ناقصة: " + "؛ ".join(critical)],
+                           ["Essential information is missing: " + "; ".join(critical)],
                            f"the AI chose level {level} although critical tools were missing")
-    return {"level": level, "reasons": [r.strip() for r in reasons], "numbers": numbers}
+    reasons = [r.strip() for r in reasons]
+    reasons_en = answer.get("reasons_en")
+    # The English copy is only for the English page. If the AI left it out or got it wrong, the
+    # assessment still stands and the English page shows the Arabic reasons instead.
+    english_ok = isinstance(reasons_en, list) and reasons_en and all(isinstance(r, str) and r.strip() for r in reasons_en)
+    if not english_ok:
+        reasons_en = reasons
+    return {"level": level, "reasons": reasons, "reasons_en": [r.strip() for r in reasons_en], "numbers": numbers}

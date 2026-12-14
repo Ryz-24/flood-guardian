@@ -78,6 +78,14 @@ def test_a_full_run_calls_every_tool_in_order_and_waits_for_the_leader(world):
     assert rain_call[0] == [(31.3, 35.9), (31.2, 36.1)]           # rain is checked over the whole basin
 
 
+def test_plan_and_timeline_have_english_copies_for_the_english_page(world):
+    r = run(TRIP)
+    assert all(step["why"] and step["why_en"] for step in r["plan"])
+    written = [e for e in r["events"] if e.get("detail")]
+    assert written and all(e.get("detail_en") for e in written)
+    assert not any("safe" in e["detail_en"].lower() for e in written)
+
+
 def test_the_map_is_all_geojson_for_the_web_page(world):
     m = run(TRIP)["map"]
     assert m["route"]["type"] == "Feature" and m["route"]["properties"]["id"] == "r1"

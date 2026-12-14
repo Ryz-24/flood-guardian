@@ -6,34 +6,48 @@ from uuid import uuid4
 from app.agent.decision import decide_risk
 
 
-def _option(option_id: str, label: str, why: str, level) -> dict[str, Any]:
+def _option(option_id: str, label: tuple[str, str], why: tuple[str, str], level) -> dict[str, Any]:
+    # label and why are (Arabic, English). The Arabic stays in "label"/"why" (used by the PDF and the
+    # email); the English copy is for the English page.
     # "level" is the risk AFTER this choice. It is only filled when the tools have checked it
     # (e.g. "go" keeps today's checked level); otherwise None until the agent re-checks it.
-    return {"id": option_id, "label": label, "why": why, "level": level, "extra_min": 0}
+    return {"id": option_id, "label": label[0], "label_en": label[1], "why": why[0], "why_en": why[1],
+            "level": level, "extra_min": 0}
 
 
 def _make_options(level: int) -> list[dict[str, Any]]:
-    cancel = _option("cancel", "إلغاء الرحلة", "لا يتعرض أحد لأي خطر من السيول.", None)
+    cancel = _option("cancel", ("إلغاء الرحلة", "Cancel the trip"),
+                     ("لا يتعرض أحد لأي خطر من السيول.", "Nobody is exposed to any flood risk."), None)
     if level == 0:
         return [
-            _option("complete_information", "إكمال المعلومات الناقصة",
-                    "لا يمكن تقييم الخطر قبل توفر المعلومات الناقصة.", None),
+            _option("complete_information", ("إكمال المعلومات الناقصة", "Complete the missing information"),
+                    ("لا يمكن تقييم الخطر قبل توفر المعلومات الناقصة.",
+                     "The risk cannot be assessed until the missing information is available."), None),
             cancel,
         ]
     if level == 1:
         return [
-            _option("go", "اعتماد الخطة كما هي", "التقييم الحالي منخفض الخطر، مع متابعة الطقس حتى موعد الرحلة.", 1),
+            _option("go", ("اعتماد الخطة كما هي", "Approve the plan as it is"),
+                    ("التقييم الحالي منخفض الخطر، مع متابعة الطقس حتى موعد الرحلة.",
+                     "The current assessment is low risk; the weather keeps being watched until the trip."), 1),
             cancel,
         ]
     if level == 2:
         return [
-            _option("delay", "تأجيل الرحلة", "قد يقل الخطر في وقت لاحق؛ سيعاد الفحص للموعد الجديد.", None),
-            _option("change_route", "اختيار طريق بديل", "طريق لا يقطع الأودية نفسها قد يقلل الخطر؛ سيُفحص قبل اعتماده.", None),
+            _option("delay", ("تأجيل الرحلة", "Delay the trip"),
+                    ("قد يقل الخطر في وقت لاحق؛ سيعاد الفحص للموعد الجديد.",
+                     "The risk may be lower later; the new time will be checked again."), None),
+            _option("change_route", ("اختيار طريق بديل", "Choose another route"),
+                    ("طريق لا يقطع الأودية نفسها قد يقلل الخطر؛ سيُفحص قبل اعتماده.",
+                     "A route that does not cross the same wadis may lower the risk; it will be checked first."),
+                    None),
             cancel,
         ]
     return [
         cancel,
-        _option("delay", "تأجيل الرحلة", "الخطر مرتفع في الموعد الحالي؛ سيعاد الفحص للموعد الجديد.", None),
+        _option("delay", ("تأجيل الرحلة", "Delay the trip"),
+                ("الخطر مرتفع في الموعد الحالي؛ سيعاد الفحص للموعد الجديد.",
+                 "The risk is high at the current time; the new time will be checked again."), None),
     ]
 
 
@@ -92,9 +106,11 @@ def build_map(tool_results: dict[str, Any], places: dict[str, Any] | None = None
 def proposal_for(trip: dict[str, Any], risk: dict[str, Any]) -> dict[str, Any]:
     if risk["level"] == 0:
         message = "لا تتوفر معلومات كافية لتقييم هذه الرحلة. أكمل المعلومات الناقصة قبل اتخاذ القرار."
+        message_en = "There is not enough information to assess this trip. Complete the missing information first."
     else:
         message = "راجع تقييم الخطر واختر كيف تريد المتابعة."
-    return {"options": _make_options(risk["level"]), "message": message,
+        message_en = "Review the risk assessment and choose how you want to continue."
+    return {"options": _make_options(risk["level"]), "message": message, "message_en": message_en,
             "recipients": [e for e in (trip.get("leader_email"), trip.get("backup_email")) if e]}
 
 
@@ -103,7 +119,8 @@ def build_run(trip: dict[str, Any], tool_results: dict[str, Any], run_id: str | 
     """The run object for GET /api/runs/{id} (its events are kept in the database, not here)."""
     missing = missing_fields(trip)
     if missing:
-        risk = {"level": 0, "reasons": ["معلومات الرحلة ناقصة: " + "، ".join(missing)], "numbers": {}}
+        risk = {"level": 0, "reasons": ["معلومات الرحلة ناقصة: " + "، ".join(missing)],
+                "reasons_en": ["Trip details are missing: " + ", ".join(missing)], "numbers": {}}
     else:
         risk = decide_risk(trip, tool_results)
     return {

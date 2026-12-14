@@ -7,7 +7,7 @@ import { Link, useParams } from "react-router-dom";
 import { CheckCircle2, Circle, Loader2, FileDown, AlertTriangle } from "lucide-react";
 import { getRun, sendDecision, briefingUrl, toDeparture, WORKING, LEVEL_COLOURS, ApiError } from "../api";
 import RunMap from "../components/RunMap";
-import { useRunText } from "./runTexts";
+import { useRunText, useLocalized } from "./runTexts";
 import "./RunPage.css";
 
 function LevelBadge({ level }) {
@@ -28,6 +28,7 @@ function formatNumber(key, value) {
 
 function Timeline({ events }) {
   const t = useRunText();
+  const pick = useLocalized();
   return (
     <ol className="run-timeline">
       {events.map((e) => (
@@ -36,7 +37,7 @@ function Timeline({ events }) {
           <div>
             <strong>{e.title}</strong>
             {e.ms != null && <span className="event-ms">{(e.ms / 1000).toFixed(1)} s</span>}
-            <p>{e.detail}</p>
+            <p>{pick(e, "detail")}</p>
             {e.source && <span className="event-source">{e.source}</span>}
           </div>
         </li>
@@ -47,6 +48,7 @@ function Timeline({ events }) {
 }
 
 function Plan({ plan, events, working }) {
+  const pick = useLocalized();
   const done = new Set(events.filter((e) => e.kind === "tool_result" || e.kind === "risk").map((e) => e.title.split(":")[0]));
   return (
     <ol className="run-plan">
@@ -57,7 +59,7 @@ function Plan({ plan, events, working }) {
         return (
           <li key={step.step} className={finished ? "done" : ""}>
             {finished ? <CheckCircle2 size={17} /> : working ? <Loader2 size={17} className="spin" /> : <Circle size={17} />}
-            <span>{step.why}</span>
+            <span>{pick(step, "why")}</span>
           </li>
         );
       })}
@@ -67,6 +69,7 @@ function Plan({ plan, events, working }) {
 
 function Decision({ run, onDecided }) {
   const t = useRunText();
+  const pick = useLocalized();
   const options = run.proposal?.options || [];
   const routes = [run.map?.route, ...(run.map?.alt_routes?.features || [])].filter((r) => r?.properties?.id);
   const [choice, setChoice] = useState("");
@@ -95,13 +98,13 @@ function Decision({ run, onDecided }) {
   return (
     <form className="panel run-decision" onSubmit={submit}>
       <h3>{t("decision")}</h3>
-      <p className="muted">{run.proposal?.message} {t("decisionHelp")}</p>
+      <p className="muted">{pick(run.proposal, "message")} {t("decisionHelp")}</p>
       {options.map((o) => (
         <label key={o.id} className={`run-option ${choice === o.id ? "chosen" : ""}`}>
           <input type="radio" name="option" value={o.id} checked={choice === o.id} onChange={() => setChoice(o.id)} />
           <div>
-            <strong>{o.label}</strong>
-            <p>{o.why}</p>
+            <strong>{pick(o, "label")}</strong>
+            <p>{pick(o, "why")}</p>
           </div>
         </label>
       ))}
@@ -133,6 +136,7 @@ function Decision({ run, onDecided }) {
 function RunPage() {
   const { runId } = useParams();
   const t = useRunText();
+  const pick = useLocalized();
   const [run, setRun] = useState(null);
   const [error, setError] = useState(null);
   const [next, setNext] = useState(null);
@@ -189,7 +193,7 @@ function RunPage() {
             <>
               <LevelBadge level={risk.level} />
               <h4>{t("reasons")}</h4>
-              <ul>{risk.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
+              <ul>{(pick(risk, "reasons") || []).map((r, i) => <li key={i}>{r}</li>)}</ul>
               {Object.keys(risk.numbers || {}).length > 0 && (
                 <>
                   <h4>{t("numbers")}</h4>
@@ -217,7 +221,7 @@ function RunPage() {
 
       {run.decision && (
         <section className="panel run-after">
-          <p>{t("decided", { label: chosen?.label || run.decision.option_id })}</p>
+          <p>{t("decided", { label: pick(chosen, "label") || run.decision.option_id })}</p>
           {run.briefing_pdf
             ? <a className="run-pdf" href={briefingUrl(run.run_id)} target="_blank" rel="noreferrer"><FileDown size={17} /> {t("pdf")}</a>
             : <p className="muted"><Loader2 size={15} className="spin" /> {t("pdfPreparing")}</p>}

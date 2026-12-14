@@ -169,6 +169,27 @@ def test_options_and_messages_are_arabic_and_never_say_safe(monkeypatch):
         text = json.dumps(run["proposal"], ensure_ascii=False)
         assert "آمن" not in text and "safe" not in text.lower()
         assert all(o["label"] and o["why"] for o in run["proposal"]["options"])
+        assert all(o["label_en"] and o["why_en"] for o in run["proposal"]["options"])   # the English page
+        assert run["proposal"]["message_en"]
+
+
+def test_english_reasons_come_back_next_to_the_arabic(fake_ai):
+    fake_ai["answer"] = {"level": 2, "reasons": ["أمطار متوقعة فوق الحوض"], "reasons_en": ["Rain is expected over the basin"]}
+    r = decide_risk(TRIP, TOOLS)
+    assert r["reasons_en"] == ["Rain is expected over the basin"]
+
+
+@pytest.mark.parametrize("english", [None, [], ["  "], "not a list"])
+def test_a_missing_english_copy_does_not_change_the_assessment(fake_ai, english):
+    fake_ai["answer"] = {"level": 2, "reasons": ["سبب"]} | ({} if english is None else {"reasons_en": english})
+    r = decide_risk(TRIP, TOOLS)
+    assert r["level"] == 2 and "problem" not in r and r["reasons_en"] == ["سبب"]     # the Arabic is shown instead
+
+
+def test_level_zero_reasons_have_an_english_copy_too(fake_ai):
+    fake_ai["answer"] = gemini.AIError("Gemini request failed: HTTP 503")
+    r = decide_risk(TRIP, TOOLS)
+    assert r["level"] == 0 and r["reasons_en"] and "AI" in r["reasons_en"][0]
 
 
 # --- live ------------------------------------------------------------------------

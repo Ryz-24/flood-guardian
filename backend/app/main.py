@@ -246,8 +246,8 @@ def overview():
     activity = []
     for e in db.recent_events(("risk", "approval", "action", "error"), 8):
         if e["kind"] == "approval":                                     # its detail names who decided: keep it private
-            e = e | {"detail": e.get("option_id", "")}
-        activity.append({k: e.get(k) for k in ("run_id", "at", "kind", "title", "detail")})
+            e = e | {"detail": e.get("option_id", ""), "detail_en": e.get("option_id", "")}
+        activity.append({k: e.get(k) for k in ("run_id", "at", "kind", "title", "detail", "detail_en")})
     return {
         "counts": {"active_trips": len(active), "participants": sum(t["group_size"] or 0 for t in active),
                    "highest_level": max(levels) if levels else None, "high_risk_trips": levels.count(3),

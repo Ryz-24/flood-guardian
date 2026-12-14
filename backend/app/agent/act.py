@@ -92,7 +92,9 @@ def act_on_decision(run_id: str, decision: dict[str, Any]) -> dict[str, Any]:
         db.save_run({"run_id": run_id, **{k: v for k, v in run.items() if k not in ("events", "trip_id", "kind")},
                      "briefing_pdf": pdf["data"]["path"], "decision": saved}, run["trip_id"], run["kind"])
     db.add_event(run_id, {"kind": "action", "title": "make_briefing_pdf", "source": pdf.get("source"), "ok": pdf["ok"],
-                          "detail": "تم إنشاء ملخص القرار (PDF)" if pdf["ok"] else "تعذّر إنشاء الملخص: " + pdf["error"]})
+                          "detail": "تم إنشاء ملخص القرار (PDF)" if pdf["ok"] else "تعذّر إنشاء الملخص: " + pdf["error"],
+                          "detail_en": "The decision summary (PDF) was made" if pdf["ok"]
+                          else "The summary could not be made: " + pdf["error"]})
 
     recipients = run.get("proposal", {}).get("recipients") or []
     if recipients:
@@ -101,7 +103,9 @@ def act_on_decision(run_id: str, decision: dict[str, Any]) -> dict[str, Any]:
         outcome["email"] = mail["ok"]
         db.add_event(run_id, {"kind": "action", "title": "send_email", "source": mail.get("source"), "ok": mail["ok"],
                               "detail": f"أُرسل الملخص إلى {len(recipients)} مستلم" if mail["ok"]
-                              else "تعذّر إرسال البريد: " + mail["error"]})
+                              else "تعذّر إرسال البريد: " + mail["error"],
+                              "detail_en": f"The summary was emailed to {len(recipients)} recipient(s)" if mail["ok"]
+                              else "The email could not be sent: " + mail["error"]})
 
     option = saved["option_id"]
     status = "scheduled" if option in GOES_AHEAD else "done"

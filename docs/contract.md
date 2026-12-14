@@ -1,7 +1,7 @@
-# Contract (version 2, 14 Dec 2026)
+# Contract (version 2.1, 14 Dec 2026)
 
 The shapes every part of the project agrees on, so the backend and the web pages fit together.
-Version 2 describes what the code **really does now** (version 1 was the plan before the code existed).
+Version 2 describes what the code **really does now** (version 1 was the plan before the code existed). Version 2.1 adds the English copies (`_en` fields).
 
 **Backend:** Ruba and Sondos. **Web pages:** Hadeel.
 **Changing it:** edit this file in the same commit as the code that changes, and tell the team.
@@ -88,7 +88,7 @@ Helpers that are **not** tool calls (no outside service, no envelope):
 | --- | --- |
 | `loop.start_run(trip_id, kind="plan")` | Creates the run at once (status `understanding`) and returns its `run_id` |
 | `loop.run_agent(run_id)` | The whole run in the background: plan, every tool in order, the AI decision, then `awaiting_approval`. Never raises: a bug ends as status `error`, logged |
-| `decision.decide_risk(trip, tool_results)` | Gemini chooses the level; returns `{level, reasons, numbers}` (+ `problem` if the AI failed: then level 0) |
+| `decision.decide_risk(trip, tool_results)` | Gemini chooses the level; returns `{level, reasons, reasons_en, numbers}` (+ `problem` if the AI failed: then level 0) |
 | `act.act_on_decision(run_id, decision)` | After the human chooses: save the decision, make the PDF, email it, move the run on |
 
 `tool_results` is a dict `{name: envelope}`. Tools that run once per route add the route id:
@@ -172,12 +172,12 @@ After the decision: `go` / `change_route` → `scheduled`; `cancel` / `complete_
   "status": "awaiting_approval",
   "trip": {"goal": "...", "destination": "Wadi Mujib", "departure": "2026-12-17T09:00:00+03:00", "leader_email": "..."},
   "window": {"start": "2026-12-17T09:00+03:00", "end": "2026-12-17T15:00+03:00"},
-  "plan": [{"step": 1, "tool": "geocode", "why": "تحديد مكان الوجهة على الخريطة"}],
+  "plan": [{"step": 1, "tool": "geocode", "why": "تحديد مكان الوجهة على الخريطة", "why_en": "Find the destination on the map"}],
   "events": [
-    {"seq": 3, "at": "2026-12-14T21:28:01+03:00", "kind": "tool_result", "title": "rain_forecast", "detail": "أقصى مطر خلال 3 ساعات 0.0 ملم، المجموع 0.0 ملم", "tool": "rain_forecast", "source": "open-meteo forecast", "ok": true, "ms": 397}
+    {"seq": 3, "at": "2026-12-14T21:28:01+03:00", "kind": "tool_result", "title": "rain_forecast", "detail": "أقصى مطر خلال 3 ساعات 0.0 ملم، المجموع 0.0 ملم", "detail_en": "Most rain in 3 hours: 0.0 mm, total 0.0 mm", "tool": "rain_forecast", "source": "open-meteo forecast", "ok": true, "ms": 397}
   ],
-  "risk": {"level": 2, "reasons": ["..."], "numbers": {"max_3h_mm": 0.0, "basin_area_km2": 4530.3, "official_warnings_covering_trip": 1}},
-  "proposal": {"options": [{"id": "delay", "label": "تأجيل الرحلة", "why": "...", "level": null, "extra_min": 0}], "message": "...", "recipients": ["..."]},
+  "risk": {"level": 2, "reasons": ["..."], "reasons_en": ["..."], "numbers": {"max_3h_mm": 0.0, "basin_area_km2": 4530.3, "official_warnings_covering_trip": 1}},
+  "proposal": {"options": [{"id": "delay", "label": "تأجيل الرحلة", "label_en": "Delay the trip", "why": "...", "why_en": "...", "level": null, "extra_min": 0}], "message": "...", "message_en": "...", "recipients": ["..."]},
   "map": {"route": {}, "alt_routes": {}, "wadi_segments": {}, "basins": {}, "exits": {}, "places": {}},
   "briefing_pdf": "only after the decision",
   "decision": "only after the decision"
@@ -189,7 +189,12 @@ After the decision: `go` / `change_route` → `scheduled`; `cancel` / `complete_
 `route`, `kind`, `name`, `km_from_start`), `basins` (the upstream land: `area_km2`), `exits` (a Point with
 `climb_m`, `walk_min`, `steep`, `maps_link`, plus the walking line), `places` (`role`: `destination` / `start`).
 
-**Event fields:** `seq`, `at`, `kind`, `title`, `detail` (Arabic) and, when they apply, `tool`, `source`, `ok`, `ms`, `problem`, `option_id`.
+**Two languages:** every text the server writes for people comes in Arabic in the field itself
+(`why`, `detail`, `reasons`, `label`, `message`) and in English in the same name + `_en`. The page shows
+the English copy when it is in English and falls back to the Arabic if the copy is missing (runs saved
+before version 2.1). The PDF and the email stay Arabic.
+
+**Event fields:** `seq`, `at`, `kind`, `title`, `detail` (Arabic), `detail_en` (English) and, when they apply, `tool`, `source`, `ok`, `ms`, `problem`, `option_id`.
 **Event kinds:** `plan`, `tool_call`, `tool_result`, `risk`, `approval`, `action`, `monitor`, `error`.
 
 ---

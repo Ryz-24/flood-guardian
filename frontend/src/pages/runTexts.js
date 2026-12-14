@@ -185,3 +185,12 @@ export function useRunText() {
   return (key, vars = {}) =>
     (TEXT[lang][key] ?? TEXT.en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => vars[name] ?? "");
 }
+
+// Texts that come from the server (plan steps, timeline lines, the AI's reasons, the decision options)
+// are sent in Arabic in "field" and in English in "field_en". This picks the one for the chosen
+// language. Older runs saved before the English copies existed fall back to the Arabic.
+export function useLocalized() {
+  const { i18n } = useTranslation();
+  const english = i18n.language !== "ar";
+  return (obj, field) => (english && obj?.[`${field}_en`]) || obj?.[field];
+}
