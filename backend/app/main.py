@@ -24,7 +24,8 @@ from pydantic import BaseModel, Field, field_validator
 
 from app import config, db
 from app.agent import monitor
-from app.agent.act import GOES_AHEAD, NEEDS_NEW_TIME, act_on_decision
+from app.actions.briefing_pdf import make_briefing_pdf
+from app.agent.act import GOES_AHEAD, NEEDS_NEW_TIME, act_on_decision, briefing_for
 from app.agent.loop import run_agent, start_run
 from app.tools.common import now_iso
 from app.tools.geocode import geocode
@@ -204,6 +205,14 @@ def decide(run_id: str, decision: DecisionIn, background: BackgroundTasks):
 def briefing_pdf(run_id: str):
     run = _run_or_404(run_id)
     path = run.get("briefing_pdf")
+    if path and not Path(path).is_file() and run.get("decision"):
+        # The PDF was made, but the file is gone (online hosts wipe their disk on every restart).
+        # Everything in it is saved in the database, so it is made again from the same run and decision.
+        remade = make_briefing_pdf(briefing_for(run, run["decision"]))
+        if remade["ok"]:
+            path = remade["data"]["path"]
+            body = {k: v for k, v in run.items() if k not in ("events", "trip_id", "kind")}
+            db.save_run(body | {"briefing_pdf": path}, run["trip_id"], run["kind"])
     if not path or not Path(path).is_file():
         raise HTTPException(404, "no briefing yet: it is made after the leader's decision")
     return FileResponse(path, media_type="application/pdf", filename=f"briefing-{run_id}.pdf")

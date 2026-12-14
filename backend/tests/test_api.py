@@ -264,3 +264,21 @@ def test_the_server_also_serves_the_built_pages(tmp_path, monkeypatch):
         import shutil
         shutil.rmtree(static)
         importlib.reload(main)
+
+
+
+def test_a_lost_pdf_file_is_made_again_from_the_saved_decision(api, tmp_path, monkeypatch):
+    """Online hosts wipe their disk on restart: the briefing link must still work."""
+    client, _ = api
+    run_id = new_run(client)
+    client.post(f"/api/runs/{run_id}/decision", json={"option_id": "cancel"})
+    run = db.get_run(run_id)
+    gone = tmp_path / "gone.pdf"                                   # the file the run points to no longer exists
+    db.save_run({k: v for k, v in run.items() if k not in ("events", "trip_id", "kind")} | {"briefing_pdf": str(gone)},
+                run["trip_id"], run["kind"])
+    remade = tmp_path / "remade.pdf"
+    remade.write_bytes(b"%PDF-1.4 TEST remade")
+    monkeypatch.setattr(main, "make_briefing_pdf", lambda briefing: {"ok": True, "data": {"path": str(remade)}})
+    r = client.get(f"/api/runs/{run_id}/briefing.pdf")
+    assert r.status_code == 200 and b"TEST remade" in r.content
+    assert db.get_run(run_id)["briefing_pdf"] == str(remade)

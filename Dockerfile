@@ -1,7 +1,6 @@
-# The whole app in one container, for Hugging Face Spaces (Docker).
-# Hugging Face reads this file, builds the container on its own computers, and runs it on port 7860.
-# Secrets (keys, database address) are NOT in here: they are set in the Space's settings and arrive
-# as environment variables when the container runs.
+# The whole app in one container. The host (Render) reads this file, builds the container on its own
+# computers and runs it. Secrets (keys, database address) are NOT in here: they are set in the host's
+# settings and arrive as environment variables when the container runs. See docs/deploy.md.
 
 # ---- 1. The web pages (React) ------------------------------------------------------------------
 FROM node:22-bookworm-slim AS pages
@@ -22,7 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-noto-core curl unzip \
     && rm -rf /var/lib/apt/lists/*
 
-# Hugging Face runs the container as user 1000: give that user a home and the app folder.
+# The app runs as an ordinary user (not root): give it a home and the app folder.
 RUN useradd -m -u 1000 user
 WORKDIR /app/backend
 
@@ -51,5 +50,6 @@ RUN mkdir -p output && chown -R user:user /app
 USER user
 ENV HOME=/home/user PYTHONUNBUFFERED=1
 
+# The host says which port to listen on in $PORT (Render: 10000); 7860 if it says nothing.
 EXPOSE 7860
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "7860"]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860}"]
