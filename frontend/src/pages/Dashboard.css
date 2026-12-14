@@ -403,3 +403,7 @@ html[dir="rtl"] .activity-item small {
     font-size: 10px;
   }
 }
+/* [wiring] added: a red dot for errors in the activity list */
+.red-dot {
+  background: #ef4444;
+}

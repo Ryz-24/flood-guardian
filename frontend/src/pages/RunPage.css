@@ -1,0 +1,48 @@
+/* [wiring] New file: styles of the run page, using the same colours as the other pages. */
+.run-page { min-height: 100vh; padding: 28px; background: #080f1e; color: #e2e8f0; display: flex; flex-direction: column; gap: 18px; }
+.run-page .panel { background: #101c30; border: 1px solid #1e2b42; border-radius: 12px; padding: 18px 20px; }
+.run-page h1 { margin: 0 0 4px; color: #f8fafc; }
+.run-page h3 { margin: 0 0 12px; color: #f8fafc; }
+.run-page h4 { margin: 14px 0 6px; color: #cbd5e1; font-size: 14px; }
+.run-page .muted { color: #8493a9; margin: 0; }
+.run-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.run-status { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; background: #153b70; color: #93c5fd; font-size: 14px; }
+.run-status.status-awaiting_approval { background: #55351b; color: #fdba74; }
+.run-status.status-scheduled, .run-status.status-done { background: #174331; color: #86efac; }
+.run-status.status-error { background: #512329; color: #fca5a5; }
+.run-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media (max-width: 900px) { .run-grid { grid-template-columns: 1fr; } }
+.run-plan, .run-timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.run-plan li { display: flex; gap: 10px; align-items: center; color: #94a3b8; }
+.run-plan li.done { color: #e2e8f0; }
+.run-plan li.done svg { color: #22c55e; }
+.run-level { display: inline-block; padding: 6px 14px; border-radius: 8px; color: #fff; font-weight: bold; font-size: 17px; }
+.run-risk ul { margin: 0; padding-inline-start: 20px; line-height: 1.7; }
+.run-risk table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.run-risk td { padding: 6px 4px; border-bottom: 1px solid #1e2b42; }
+.run-risk td:last-child { text-align: end; color: #93c5fd; white-space: nowrap; }
+.run-disclaimer { margin: 14px 0 0; font-size: 13px; color: #8493a9; }
+.run-map-canvas { height: 430px; border-radius: 10px; }
+.run-map-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 10px 0 0; margin: 0; font-size: 13px; color: #94a3b8; }
+.run-map-legend span { display: inline-block; width: 18px; height: 5px; border-radius: 3px; margin-inline-end: 6px; vertical-align: middle; }
+.run-map-legend span.dot { width: 11px; height: 11px; border-radius: 50%; }
+.run-decision { display: flex; flex-direction: column; gap: 10px; }
+.run-option { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid #1e2b42; border-radius: 10px; cursor: pointer; }
+.run-option.chosen { border-color: #60a5fa; background: #13264a; }
+.run-option p { margin: 4px 0 0; color: #94a3b8; font-size: 14px; }
+.run-extra { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.run-extra input, .run-extra select { background: #0b1527; color: #e2e8f0; border: 1px solid #26354b; border-radius: 8px; padding: 8px 10px; }
+.run-decision button { align-self: flex-start; background: #2563eb; color: #fff; border: 0; border-radius: 8px; padding: 10px 20px; font-size: 15px; cursor: pointer; }
+.run-decision button:disabled { opacity: 0.5; cursor: default; }
+.run-problem { display: flex; gap: 6px; align-items: center; color: #fca5a5; margin: 0; }
+.run-after { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.run-after p { margin: 0; }
+.run-pdf { display: inline-flex; gap: 6px; align-items: center; color: #60a5fa; }
+.run-timeline .event { display: flex; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid #1e2b42; }
+.run-timeline .event p { margin: 3px 0; color: #cbd5e1; }
+.event-time { color: #64748b; font-family: monospace; font-size: 13px; min-width: 64px; }
+.event-ms, .event-source { margin-inline-start: 8px; font-size: 12px; color: #64748b; }
+.event-risk strong, .event-approval strong { color: #fdba74; }
+.event-error strong, .event-failed strong { color: #fca5a5; }
+.spin { animation: run-spin 1s linear infinite; }
+@keyframes run-spin { to { transform: rotate(360deg); } }

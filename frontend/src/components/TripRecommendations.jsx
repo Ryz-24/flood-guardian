@@ -1,92 +1,48 @@
+// [wiring] rewritten: this card used to show a fixed example ("Route A / Route B") whose buttons only
+// changed the card itself. It now shows the newest REAL trip waiting for the leader's decision
+// (from /api/overview, passed in by the Dashboard) and opens that trip's run page, where the real
+// decision is made. Hadeel's heading, layout and styles are kept.
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
-import { AlertTriangle, Check, Route, X, ShieldCheck, } from "lucide-react";
+import { Link } from "react-router-dom"; // [wiring] added
+import { AlertTriangle, Route, ArrowUpRight } from "lucide-react"; // [wiring] changed icons
+import { useRunText } from "../pages/runTexts"; // [wiring] added
+import { LEVEL_COLOURS } from "../api"; // [wiring] added
 import "./TripRecommendations.css";
 
-function TripRecommendations() {
-  const [status, setStatus] = useState("pending");
+function TripRecommendations({ trips = [] }) { // [wiring] changed: real trips come in as a prop
   const { t } = useTranslation();
+  const w = useRunText(); // [wiring] added
+  const pending = trips.find((trip) => trip.status === "awaiting_approval"); // [wiring] added: newest first
+
   return (
     <div className="panel recommendations-panel">
-
       <div className="panel-heading">
         <div>
           <h3>{t("tripRecommendations")}</h3>
           <p>{t("aiRouteSafety")}</p>
         </div>
-
         <Route size={20} color="#60a5fa" />
       </div>
 
-      <div className="recommendation-card">
-        <div className="recommendation-icon">
-          <AlertTriangle size={23} />
-        </div>
-
-        <div className="recommendation-content">
-          <span className="recommendation-label">
-            {t("safetyRecommendation")}
-          </span>
-
-          <h4>{t("changeRecommendedRoute")}</h4>
-
-          <p>{t("elevatedFloodRisk")}</p>
-
-          <div className="route-details">
-            <div>
-              <span>	{t("currentRoute")}</span>
-              <strong>Route A</strong>
-            </div>
-
-            <div>
-              <span>{t("suggestedRoute")}</span>
-              <strong>Route B</strong>
+      {pending ? ( /* [wiring] changed: a real trip instead of the fixed example */
+        <div className="recommendation-card">
+          <div className="recommendation-icon" style={{ color: LEVEL_COLOURS[pending.level] }}>
+            <AlertTriangle size={23} />
+          </div>
+          <div className="recommendation-content">
+            <span className="recommendation-label">{w("live_pending")}</span>
+            <h4>{pending.goal}</h4>
+            <p>{w(`level_${pending.level ?? 0}`)} · {pending.departure?.replace("T", " ").slice(0, 16)}</p>
+            <div className="recommendation-actions">
+              <Link className="recommendation-button approve" to={`/runs/${pending.run_id}`}>
+                <ArrowUpRight size={16} /> {w("live_openRun")}
+              </Link>
             </div>
           </div>
-        </div>
-      </div>
-
-      {status === "pending" ? (
-        <div className="recommendation-actions">
-          <button className="recommendation-button approve" onClick={() => setStatus("approved")} >
-            <Check size={16} />
-            {t("approve")}
-          </button>
-
-          <button className="recommendation-button change" onClick={() => setStatus("changed")} >
-            <Route size={16} />
-            {t("changeRoute")}
-          </button>
-
-          <button className="recommendation-button cancel" onClick={() => setStatus("cancelled")} >
-            <X size={16} />
-            {t("cancelTrip")}
-          </button>
         </div>
       ) : (
-        <div className={`recommendation-result ${status}`}>
-          <ShieldCheck size={19} />
-
-          <div>
-            <strong>
-              {status === "approved" && t("recommendationApproved")}
-              {status === "changed" && t("alternativeRouteSelected")}
-              {status === "cancelled" && t("tripCancelled")}
-            </strong>
-
-            <p>
-              {status === "approved" && t("approvedLocally")}
-              {status === "changed" && t("routeSelectedDemo")}
-              {status === "cancelled" && t("tripCancelledDemo")}
-            </p>
-          </div>
-
-          <button className="reset-recommendation" onClick={() => setStatus("pending")} >
-            {t("reset")}
-          </button>
-        </div>
+        <p style={{ color: "#8493a9" }}>{w("live_noPending")}</p> /* [wiring] added: nothing waiting */
       )}
-
     </div>
   );
 }

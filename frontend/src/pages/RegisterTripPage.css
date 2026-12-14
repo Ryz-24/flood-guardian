@@ -215,3 +215,5 @@ html[dir="rtl"] .trip-form-section textarea {
     width: 100%;
   }
 }
+/* [wiring] added: the server's reason when a trip is refused */
+.trip-error-message { color: #fca5a5; margin: 0 0 12px; }

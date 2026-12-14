@@ -3,19 +3,27 @@ import LiveMap from "../components/LiveMap";
 import RiskChart from "../components/RiskChart";
 import WeatherConditions from "../components/WeatherConditions";
 import TripRecommendations from "../components/TripRecommendations";
-import { Activity, Users, MapPin, CloudRain, AlertTriangle, ArrowUpRight, ArrowDownRight, Clock, ShieldCheck,} from "lucide-react";
+import { Activity, Users, MapPin, CloudRain, AlertTriangle, ArrowUpRight, ArrowDownRight, Clock,} from "lucide-react"; // [wiring] ShieldCheck removed: only the old "safe route" alert used it
 import { useTranslation } from "react-i18next";
+import { useOverview, mapTrips, shortTime } from "../useLiveData"; // [wiring] added: real data from /api/overview
+import { useRunText } from "./runTexts"; // [wiring] added
 
 
-const stats = [
-  { title: "activeTrips", value: "24", change: "+12%", icon: MapPin, color: "blue", trend: "up" },
-  { title: "totalParticipants", value: "186", change: "+8%", icon: Users, color: "purple", trend: "up" },
-  { title: "currentRiskLevel", value: "moderate", change: "2 areas", icon: AlertTriangle, color: "orange", trend: "down" },
-  { title: "weatherAlerts", value: "03", change: "1 new alert", icon: CloudRain, color: "red", trend: "up" },
-];
+// [wiring] removed: the fixed example numbers (24 trips, 186 people, ...). They are now counted from real trips.
 
 function Dashboard() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation(); // [wiring] i18n added for dates
+  const w = useRunText(); // [wiring] added
+  const { data: overview, error } = useOverview(); // [wiring] added
+  const counts = overview?.counts; // [wiring] added
+  const wait = "…"; // [wiring] added: shown while loading
+  const stats = [ // [wiring] changed: real values from /api/overview
+    { title: "activeTrips", value: counts?.active_trips ?? wait, change: "", icon: MapPin, color: "blue" },
+    { title: "totalParticipants", value: counts?.participants ?? wait, change: "", icon: Users, color: "purple" },
+    { title: "currentRiskLevel", value: counts ? (counts.highest_level != null ? w(`level_${counts.highest_level}`) : "—") : wait,
+      change: counts ? w("live_highRiskTrips", { n: counts.high_risk_trips }) : "", icon: AlertTriangle, color: "orange" },
+    { title: "weatherAlerts", value: counts?.warnings_now ?? wait, change: "", icon: CloudRain, color: "red" },
+  ];
 
   return (
     <main className="dashboard">
@@ -29,7 +37,7 @@ function Dashboard() {
         <div className="header-right">
           <div className="system-status">
             <span className="status-dot"></span>
-            {t("allSystemsOperational")}
+            {error ? w("live_unavailable") : t("allSystemsOperational")} {/* [wiring] changed: says so when the server can't be reached */}
           </div>
           <div className="user-avatar">AD</div>
         </div>
@@ -43,14 +51,11 @@ function Dashboard() {
                 <div className={`stat-icon ${stat.color}`}>
                   <Icon size={21} />
                 </div>
-                <span className="stat-change">
-                  {stat.change === "2 areas" ? t("twoAreas") :
-                  stat.change === "1 new alert" ? t("oneNewAlert") : stat.change}
-                </span>
+                <span className="stat-change">{stat.change}</span> {/* [wiring] changed: real note, no example trend */}
               </div>
 
               <p>{t(stat.title)}</p>
-              <h2>{stat.title === "currentRiskLevel" ? t(stat.value) : stat.value}</h2>
+              <h2>{stat.value}</h2> {/* [wiring] changed: values are ready to show */}
             </div>
           );
         })}
@@ -67,7 +72,7 @@ function Dashboard() {
             <span className="live-badge">{t("live")}</span>
           </div>
 
-          <LiveMap />
+          <LiveMap trips={mapTrips(overview?.trips)} /> {/* [wiring] changed: real trips on the map */}
         </div>
 
         <div className="panel alerts-panel">
@@ -79,43 +84,40 @@ function Dashboard() {
             <Activity size={20} />
           </div>
 
-          <div className="alert-item">
-            <div className="alert-icon red">
-              <AlertTriangle size={19} />
+          {/* [wiring] changed: the three example alerts are replaced by the real official warnings in force
+              now (JMD) and the agent's latest risk assessments. */}
+          {(overview?.warnings || []).slice(0, 3).map((warning, i) => (
+            <div className="alert-item" key={`w${i}`}>
+              <div className={`alert-icon ${warning.mentions_flood || warning.mentions_rain ? "red" : "orange"}`}>
+                <AlertTriangle size={19} />
+              </div>
+              <div>
+                <h4>{warning.title}</h4>
+                <p>{warning.area_text}</p>
+                <span><Clock size={12} /> {shortTime(warning.starts_at, i18n.language)} → {shortTime(warning.expires_at, i18n.language)}</span>
+              </div>
             </div>
-            <div>
-              <h4>{t("heavyRainWarning")}</h4>
-              <p>{t("highRainfallDetected")}</p>
-              <span><Clock size={12} />{t("tenMinutesAgo")}</span>
+          ))}
+          {(overview?.activity || []).filter((a) => a.kind === "risk").slice(0, 2).map((a, i) => (
+            <div className="alert-item" key={`a${i}`}>
+              <div className="alert-icon orange">
+                <CloudRain size={19} />
+              </div>
+              <div>
+                <h4>{w("act_risk")}</h4>
+                <p>{a.detail}</p>
+                <span><Clock size={12} /> {shortTime(a.at, i18n.language)}</span>
+              </div>
             </div>
-          </div>
-
-          <div className="alert-item">
-            <div className="alert-icon orange">
-              <CloudRain size={19} />
-            </div>
-            <div>
-              <h4>{t("moderateFloodRisk")}</h4>
-              <p>	{t("riskIncreased")}</p>
-              <span><Clock size={12} />{t("thirtyFiveMinutesAgo")}</span>
-            </div>
-          </div>
-
-          <div className="alert-item">
-            <div className="alert-icon green">
-              <ShieldCheck size={19} />
-            </div>
-            <div>
-              <h4>{t("safeRouteConfirmed")}</h4>
-              <p>{t("routeCurrentlySafe")}</p>
-              <span><Clock size={12} /> {t("oneHourAgo")}</span>
-            </div>
-          </div>
+          ))}
+          {overview && !overview.warnings?.length && !overview.activity?.some((a) => a.kind === "risk") && (
+            <p style={{ color: "#8493a9" }}>{w("live_noAlerts")}</p>
+          )}
         </div>
        
       </section>
        <div className="recommendations-weather-grid">
-           <TripRecommendations />
+           <TripRecommendations trips={overview?.trips} /> {/* [wiring] changed: the real trip waiting for a decision */}
            <WeatherConditions />
         </div>
 
@@ -128,7 +130,7 @@ function Dashboard() {
               <p>{t("riskDistribution")}</p>
             </div>
           </div>
-            <RiskChart />
+            <RiskChart points={overview?.levels_over_time} /> {/* [wiring] changed: real levels over time */}
         </div>
 
         <div className="panel activity-panel">
@@ -139,23 +141,18 @@ function Dashboard() {
             </div>
           </div>
 
-          <div className="activity-item">
-            <span className="activity-dot blue-dot"></span>
-            <div>
-              <strong>{t("newTripRegistered")}</strong>
-              <p>{t("tripAdded")}</p>
+          {/* [wiring] changed: the two example lines are replaced by the agent's real latest activity. */}
+          {(overview?.activity || []).slice(0, 5).map((a, i) => (
+            <div className="activity-item" key={i}>
+              <span className={`activity-dot ${a.kind === "error" ? "red-dot" : a.kind === "action" ? "green-dot" : "blue-dot"}`}></span>
+              <div>
+                <strong>{w(`act_${a.kind}`)}</strong>
+                <p>{a.detail}</p>
+              </div>
+              <small>{shortTime(a.at, i18n.language)}</small>
             </div>
-            <small>{t("today")}</small>
-          </div>
-
-          <div className="activity-item">
-            <span className="activity-dot green-dot"></span>
-            <div>
-              <strong>{t("weatherDataUpdated")}</strong>
-              <p>{t("dataRefreshed")}</p>
-            </div>
-            <small>{t("today")}</small>
-          </div>
+          ))}
+          {overview && !overview.activity?.length && <p style={{ color: "#8493a9" }}>{w("live_noTrips")}</p>}
         </div>
 
       </section>

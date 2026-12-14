@@ -5,6 +5,7 @@ import Dashboard from "./pages/Dashboard";
 import LiveMapPage from "./pages/LiveMapPage";
 import WeatherPage from "./pages/WeatherPage";
 import RegisterTripPage from "./pages/RegisterTripPage";
+import RunPage from "./pages/RunPage"; // [wiring] added: the live page of one agent run
 
 function App() {
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
@@ -23,6 +24,7 @@ function App() {
             <Route path="/live-map" element={<LiveMapPage />} />
             <Route path="/weather" element={<WeatherPage />} />
             <Route path="/register-trip" element={<RegisterTripPage />} />
+            <Route path="/runs/:runId" element={<RunPage />} /> {/* [wiring] added: opened after a trip is submitted */}
           </Routes>
         </div>
       </div>

@@ -3,18 +3,23 @@ import { MapPin, Navigation, AlertTriangle } from "lucide-react";
 import LiveMap from "../components/LiveMap";
 import "./LiveMapPage.css";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom"; // [wiring] added
+import { useOverview, mapTrips } from "../useLiveData"; // [wiring] added: real trips from /api/overview
+import { useRunText } from "./runTexts"; // [wiring] added
+import { LEVEL_COLOURS } from "../api"; // [wiring] added
 
-const trips = [
-  { id: 1, name: "Amman to Petra", destination: "Petra", risk: "High", participants: 12, location: "Petra", position: [30.3285, 35.4444], },
-  { id: 2, name: "Irbid to Ajloun", destination: "Ajloun", risk: "Safe", participants: 8, location: "Ajloun", position: [32.3333, 35.7528], },
-  { id: 3, name: "Amman to Dead Sea", destination: "Dead Sea", risk: "Medium", participants: 15, location: "Dead Sea", position: [31.5, 35.5],        },
-];
+// [wiring] removed: the three example trips. The page now shows the real trips the agent checked.
 
 function LiveMapPage() {
   const { t } = useTranslation();
+  const w = useRunText(); // [wiring] added
+  const { data, error } = useOverview(); // [wiring] added
+  const trips = mapTrips(data?.trips); // [wiring] added: real trips with a known position
+  const counts = data?.counts; // [wiring] added
   const [filter, setFilter] = useState("All");
-  const [selectedTrip, setSelectedTrip] = useState(trips[0]);
-  const filteredTrips = filter === "All" ? trips : trips.filter((trip) => trip.risk === filter);
+  const [chosen, setSelectedTrip] = useState(null); // [wiring] changed: nothing chosen until the trips arrive
+  const selectedTrip = trips.find((trip) => trip.id === chosen?.id) ?? trips[0] ?? null; // [wiring] added
+  const filteredTrips = filter === "All" ? trips : trips.filter((trip) => trip.level === filter); // [wiring] changed: filter by level 0-3
 
   return (
     <main className="live-map-page">
@@ -24,25 +29,25 @@ function LiveMapPage() {
           <p>{t("monitorTrips")}</p>
         </div>
         <span className="live-status">
-          <span /> {t("demoMonitoring")}</span>
+          <span /> {error ? w("live_unavailable") : w("live_data")}</span> {/* [wiring] changed: real data, not a demo */}
       </header>
 
       <section className="map-summary">
         <div>
           <MapPin />
           <span>{t("activeTrips")}</span>
-          <strong>{trips.length}</strong>
+          <strong>{counts?.active_trips ?? "…"}</strong> {/* [wiring] changed: real count */}
         </div>
         <div>
           <AlertTriangle />
           <span>{t("highRisk")}</span>
-          <strong>{trips.filter((t) => t.risk === "High").length}</strong>
+          <strong>{counts?.high_risk_trips ?? "…"}</strong> {/* [wiring] changed: trips at level 3 */}
         </div>
         <div>
           <Navigation />
           <span>{t("participants")}</span>
           <strong>
-            {trips.reduce((total, trip) => total + trip.participants, 0)}
+            {counts?.participants ?? "…"} {/* [wiring] changed: real number of people */}
           </strong>
         </div>
       </section>
@@ -56,20 +61,21 @@ function LiveMapPage() {
           <h2>{t("activeTrips")}</h2>
 
           <div className="trip-filters">
-            {["All", "High", "Medium", "Safe"].map((item) => (
+            {["All", 3, 2, 1, 0].map((item) => ( /* [wiring] changed: levels 0-3 instead of High/Medium/Safe */
                <button key={item} className={filter === item ? "selected" : ""} onClick={() => setFilter(item)} >
-                 {t(`filters.${item.toLowerCase()}`)} </button>
+                 {item === "All" ? w("live_all") : w(`level_${item}`)} </button>
              ))}
+            {!trips.length && <p style={{ color: "#8493a9" }}>{w("live_noTrips")}</p>} {/* [wiring] added */}
           </div>
 
           {filteredTrips.map((trip) => (
             <button key={trip.id} className={`trip-card ${selectedTrip?.id === trip.id ? "active" : ""}`} onClick={() => setSelectedTrip(trip)} >
               <div>
-                <strong>{t(`routes.${trip.id}`)}</strong>
+                <strong>{trip.name}</strong> {/* [wiring] changed: real name */}
                 <span>{trip.participants} {t("participants")}</span>
               </div>
-              <span className={`risk-label ${t(`risk.${trip.risk.toLowerCase()}`)}`}>
-                {trip.risk}
+              <span className="risk-label" style={{ background: LEVEL_COLOURS[trip.level ?? 0], color: "#fff" }}> {/* [wiring] changed */}
+                {trip.level != null ? w(`level_${trip.level}`) : "—"}
               </span>
             </button>
           ))}
@@ -77,10 +83,14 @@ function LiveMapPage() {
           {selectedTrip && filteredTrips.some((t) => t.id === selectedTrip.id) && (
             <div className="selected-trip">
               <h3>{t("selectedTrip")}</h3>
-              <p><strong>{t("route")}:</strong> {t(`routes.${selectedTrip.id}`)}</p>
-              <p><strong>{t("destination")}:</strong> {t(`cities.${selectedTrip.destination}`)}</p>
+              {/* [wiring] changed: the real trip's details, and a link to its run page */}
+              <p><strong>{t("route")}:</strong> {selectedTrip.name}</p>
+              <p><strong>{t("destination")}:</strong> {selectedTrip.destination}</p>
               <p><strong>{t("participants")}:</strong> {selectedTrip.participants}</p>
-              <p><strong>{t("riskLevel")}:</strong> {t(`risk.${selectedTrip.risk.toLowerCase()}`)}</p>
+              <p><strong>{t("riskLevel")}:</strong> {selectedTrip.level != null ? w(`level_${selectedTrip.level}`) : "—"}</p>
+              <p><strong>{w("live_status")}:</strong> {w(`status_${selectedTrip.status}`)}</p>
+              <p><strong>{w("live_departure")}:</strong> {selectedTrip.departure?.replace("T", " ").slice(0, 16)}</p>
+              <Link to={`/runs/${selectedTrip.id}`}>{w("live_openRun")}</Link>
             </div>
           )}
         </aside>

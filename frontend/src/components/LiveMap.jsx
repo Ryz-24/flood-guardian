@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { MapContainer, TileLayer, CircleMarker, Popup,useMap,} from "react-leaflet";
 import "./LiveMap.css";
 import { useTranslation } from "react-i18next";
+import { LEVEL_COLOURS } from "../api"; // [wiring] added: colours of levels 0-3
+import { useRunText } from "../pages/runTexts"; // [wiring] added
 
 const locations = [
   { name: "Amman", position: [31.9539, 35.9106], type: "Monitoring Station" },
@@ -23,6 +25,7 @@ function MapUpdater({ selectedTrip }) {
 
 function LiveMap({ trips = [], selectedTrip = null, onSelectTrip = () => {},}) {
   const { t } = useTranslation();
+  const w = useRunText(); // [wiring] added
 
   return (
     <div className="live-map-container">
@@ -32,7 +35,7 @@ function LiveMap({ trips = [], selectedTrip = null, onSelectTrip = () => {},}) {
        
          <MapUpdater selectedTrip={selectedTrip} /> 
 
-        {trips.map((trip) => { const color = trip.risk === "High" ? "#ef4444" : trip.risk === "Medium" ? "#f59e0b" : "#22c55e";
+        {trips.map((trip) => { const color = LEVEL_COLOURS[trip.level] ?? LEVEL_COLOURS[0]; // [wiring] changed: colour from the real level 0-3
 
   return (
     <CircleMarker
@@ -50,9 +53,9 @@ function LiveMap({ trips = [], selectedTrip = null, onSelectTrip = () => {},}) {
       }}
     >
      <Popup>
-       <strong>{t(`routes.${trip.id}`)}</strong>
+       <strong>{trip.name}</strong> {/* [wiring] changed: the real trip name */}
       <br />
-       {t("riskLevel")}: {t(`risk.${trip.risk.toLowerCase()}`)}
+       {t("riskLevel")}: {trip.level != null ? w(`level_${trip.level}`) : "—"} {/* [wiring] changed: level 0-3 */}
       <br />
        {t("participants")}: {trip.participants}
      </Popup>
