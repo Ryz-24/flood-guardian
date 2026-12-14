@@ -31,13 +31,15 @@ RUN pip install --no-cache-dir -r requirements.txt
 # HydroSHEDS (Lehner & Grill 2013, https://www.hydrosheds.org): downloaded from the official site at
 # build time, cut to Jordan by our script, then the big files are deleted. We never re-share them.
 # This step comes before the code is copied, so a code change does not download them again.
-RUN mkdir -p data/raw && cd data/raw \
-    && (curl -fsSL -o basins.zip https://data.hydrosheds.org/file/hydrobasins/standard/hybas_eu_lev12_v1c.zip \
-        || curl -fsSL -o basins.zip https://data.hydrosheds.org/file/hydrobasins/standard/hybas_eu_lev01-12_v1c.zip) \
-    && unzip -q -j basins.zip 'hybas_eu_lev12_v1c.*' \
-    && curl -fsSL -o rivers.zip https://data.hydrosheds.org/file/HydroRIVERS/HydroRIVERS_v10_eu_shp.zip \
-    && unzip -q rivers.zip \
-    && rm basins.zip rivers.zip
+RUN set -e; mkdir -p data/raw && cd data/raw; \
+    get() { echo "Downloading $1"; \
+            curl -fSL --retry 3 --retry-delay 5 -A "Mozilla/5.0 (flood-guardian build)" -o "$2" "$1"; }; \
+    get https://data.hydrosheds.org/file/hydrobasins/standard/hybas_eu_lev12_v1c.zip basins.zip \
+      || get https://data.hydrosheds.org/file/hydrobasins/standard/hybas_eu_lev01-12_v1c.zip basins.zip; \
+    unzip -q -j basins.zip 'hybas_eu_lev12_v1c.*'; \
+    get https://data.hydrosheds.org/file/HydroRIVERS/HydroRIVERS_v10_eu_shp.zip rivers.zip; \
+    unzip -q rivers.zip; \
+    rm basins.zip rivers.zip; ls -la . HydroRIVERS_v10_eu_shp
 
 COPY backend/app ./app
 COPY backend/scripts ./scripts
