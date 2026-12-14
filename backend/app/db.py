@@ -249,6 +249,13 @@ def use_token(token: str, kind: str) -> dict[str, Any] | None:
         return {"run_id": row.run_id, "first_use": row.used_at is None}
 
 
+def token_kind(token: str) -> str | None:
+    """Which kind of link a token belongs to (e.g. "ack:2"), without using it. None if unknown."""
+    with connect().connect() as db:
+        row = db.execute(select(tokens.c.kind).where(tokens.c.token == token)).first()
+    return row.kind if row else None
+
+
 def latest_runs(limit: int = 200) -> list[dict[str, Any]]:
     """The newest runs (newest first), each as its run object without events. For the overview pages."""
     with connect().connect() as db:

@@ -138,10 +138,16 @@ Try every route in the browser: run `uvicorn app.main:app --reload` in `backend/
 | `POST /api/runs/{id}/decision` | see **Decision body** | `{status: "acting", then, next_run_id}` | ✅ |
 | `GET /api/runs/{id}/briefing.pdf` | — | the PDF (404 until a decision is made) | ✅ |
 | `GET /api/log` | — | every run: `run_id`, `trip_id`, `kind`, `status`, `created_at`, `risk_level`, `goal`, `departure`, `decision`, `decided_by` (masked, e.g. `l****r@example.com`), `decided_at` | ✅ |
-| `POST /api/runs/{id}/location` | `lat`, `lon`, `source` (`gps` or `manual`) | `{ok}` | part 2 |
-| `POST /api/runs/{id}/test-warning` | `text` | `{ok}` (labelled **TEST INPUT** everywhere it shows) | part 2 |
-| `GET /ack/{token}` | — | the "تم الاستلام" page (link inside alert emails) | part 2 |
-| `GET /precheck/{token}/{go,delay,cancel}` | — | the buttons in the pre-departure email | part 2 |
+| `POST /api/runs/{id}/location` | `lat`, `lon`, `source` (`gps` or `manual`) | `{ok}`; a check runs at once with it | ✅ |
+| `POST /api/runs/{id}/test-warning` | `text` (3–300 letters) | `{ok}`; labelled **TEST INPUT** everywhere it shows (timeline, page, email subject and text) | ✅ |
+| `POST /api/runs/{id}/precheck` | `choice`: `go`, `delay` or `cancel` | `{ok, then, message, message_en}` (the pre-departure answer from the page) | ✅ |
+| `POST /api/runs/{id}/alerts/{n}/ack` | — | `{ok}` ("received" from the page) | ✅ |
+| `GET /ack/{token}` · `POST /ack/{token}` | — | the "received" page from an alert email; GET only shows a button, POST records it | ✅ |
+| `GET /precheck/{token}/{go,delay,cancel}` · `POST` the same | — | the pre-departure email buttons; GET only shows a button, POST records it | ✅ |
+
+The email links open a page with a button instead of changing anything themselves: email programs open
+links on their own to check them for viruses, and that must never count as the leader's answer.
+The location, test-warning and precheck routes answer `409` unless the run is `scheduled` or `monitoring`.
 
 Errors: `404` no such run · `409` the run is not waiting for a decision · `400` not one of the offered options ·
 `422` a body field is wrong (the answer says which) · `429` too many new trips this hour (limit 30).
@@ -160,7 +166,27 @@ Errors: `404` no such run · `409` the run is not waiting for a decision · `400
 After the decision: `go` / `change_route` → `scheduled`; `cancel` / `complete_information` / `delay` → `done` (a delay continues in the new run).
 
 **Statuses**, in order: `understanding` → `planning` → `running_tools` → `awaiting_approval` → `acting` → `scheduled` → `monitoring` → `done`. Any step can end in `error`.
-**Polling:** ask `GET /api/runs/{id}` every 2 s while the status is `understanding`, `planning`, `running_tools` or `acting`.
+**Polling:** ask `GET /api/runs/{id}` every 2 s while the status is `understanding`, `planning`, `running_tools` or `acting`,
+and every 5 s while it is `scheduled` or `monitoring`.
+
+**Monitoring** (`backend/app/agent/monitor.py`, started with the server; `MONITOR=0` in `.env` turns it off).
+In trip time: a first check when the run becomes `scheduled` (the baseline) → one check a day →
+the pre-departure check 3 h before departure, emailed with go / delay / cancel (skipped if the decision came
+less than 3 h before) → at departure `monitoring`, a check every 30 min → at the end `done`.
+A check = rain over the upstream basin (+ the group's location) and JMD warnings for the destination
+(+ location), for the rest of the trip. **Worse** = a new official warning about rain or floods that covers the
+trip, the heaviest 3 h of rain up by 5 mm or more, or a TEST INPUT warning. Worse → alert email to the leader
+with a "received" button; no "received" after 5 real minutes (1 with the demo clock) → the same alert to
+`backup_email`, once. Pre-departure `delay` → the run goes back to `awaiting_approval` with the options
+`delay` and `cancel`, and the leader picks the new time on the run page.
+**Demo clock** (`DEMO_CLOCK=1`): trip time runs 30× faster, starting 10 trip minutes before the
+pre-departure check. Only the schedule is faster: every check asks the real services about the real trip times.
+
+The run object gains `monitor`: `clock {speed, real_start, trip_start}`, `precheck {skipped, sent_at, answer,
+answered_at}`, `baseline {max_3h_mm}`, `checks` (last 30: `at`, `trip_time`, `reason` = `first`/`daily`/`precheck`/
+`monitor`/`now`, `max_3h_mm`, `warnings_here`, `worse`, `problems`), `alerts` (`n`, `at`, `test`, `lines`, `lines_en`,
+`sent`, `acked_at`, `acked_by`, `escalated_at`, `escalated_to_backup`), `location`, `test_warnings`.
+No email-link secrets are ever in it.
 
 **The run object** (`GET /api/runs/{id}`):
 

@@ -8,19 +8,22 @@ whoever has the link acts as the trip leader..
 """
 from __future__ import annotations
 
+import html
 import re
 import time
 from collections import deque
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field, field_validator
 
 from app import config, db
+from app.agent import monitor
 from app.agent.act import GOES_AHEAD, NEEDS_NEW_TIME, act_on_decision
 from app.agent.loop import run_agent, start_run
 from app.tools.common import now_iso
@@ -28,7 +31,16 @@ from app.tools.geocode import geocode
 from app.tools.jmd import official_warnings
 from app.tools.weather import weather_now
 
-app = FastAPI(title="Flash-Flood Trip Guardian", version="0.1")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Start the trip monitor when the server starts (MONITOR=0 in .env turns it off), stop it at the end."""
+    stop = monitor.start_background() if config.get("MONITOR", "1").strip() != "0" else None
+    yield
+    if stop:
+        stop.set()
+
+
+app = FastAPI(title="Flash-Flood Trip Guardian", version="0.2", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -77,6 +89,16 @@ class TripIn(BaseModel):
         if isinstance(v, tuple) and not (-90 <= v[0] <= 90 and -180 <= v[1] <= 180):
             raise ValueError("impossible coordinate")
         return v
+
+
+class LocationIn(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    source: Literal["gps", "manual"]
+
+
+class TestWarningIn(BaseModel):
+    text: str = Field(min_length=3, max_length=300)
 
 
 class DecisionIn(BaseModel):
@@ -168,6 +190,126 @@ def briefing_pdf(run_id: str):
     return FileResponse(path, media_type="application/pdf", filename=f"briefing-{run_id}.pdf")
 
 
+# --- part 2: after the decision (monitoring, email buttons) -----------------------------------------
+
+def _watched_or_409(run_id: str) -> dict:
+    run = _run_or_404(run_id)
+    if run["status"] not in monitor.WATCHED:
+        raise HTTPException(409, f"this run is '{run['status']}', not being watched")
+    if not run.get("monitor"):
+        raise HTTPException(409, "monitoring is starting, try again in a few seconds")
+    return run
+
+
+@app.post("/api/runs/{run_id}/location")
+def send_location(run_id: str, where: LocationIn, background: BackgroundTasks):
+    """The group's position (phone GPS or typed in). The next check, made straight away, includes it."""
+    _watched_or_409(run_id)
+    monitor.set_location(run_id, where.lat, where.lon, where.source)
+    background.add_task(monitor.step, run_id, True)
+    return {"ok": True}
+
+
+@app.post("/api/runs/{run_id}/test-warning")
+def test_warning(run_id: str, warning: TestWarningIn, background: BackgroundTasks):
+    """A pretend warning for the demo, labelled TEST INPUT everywhere it shows (timeline, email, page)."""
+    _watched_or_409(run_id)
+    monitor.add_test_warning(run_id, warning.text.strip())
+    background.add_task(monitor.step, run_id, True)
+    return {"ok": True}
+
+
+@app.post("/api/runs/{run_id}/alerts/{n}/ack")
+def ack_on_page(run_id: str, n: int):
+    """The "received" button on the run page (the run's link is the leader's key, as for the decision)."""
+    _run_or_404(run_id)
+    if monitor.acknowledge(run_id, n, "page") is None:
+        raise HTTPException(404, "no such alert")
+    return {"ok": True}
+
+
+class PrecheckIn(BaseModel):
+    choice: Literal["go", "delay", "cancel"]
+
+
+@app.post("/api/runs/{run_id}/precheck")
+def precheck_on_page(run_id: str, answer: PrecheckIn):
+    """The same three answers as the pre-departure email, from the run page."""
+    run = _watched_or_409(run_id)
+    if not run["monitor"]["precheck"].get("sent_at"):
+        raise HTTPException(409, "the pre-departure check has not been made yet")
+    result = monitor.answer_precheck(run_id, answer.choice, "page")
+    if not result["ok"]:
+        raise HTTPException(409, result["message_en"])
+    return result
+
+
+def _page(title: str, title_en: str, text: str, text_en: str, button: str = "", run_id: str | None = None) -> HTMLResponse:
+    """A small page in Arabic and English for the links inside emails."""
+    _, front = monitor._links()
+    link = (f'<p><a href="{html.escape(front)}/runs/{html.escape(run_id)}">فتح صفحة الرحلة · Open the trip page</a></p>'
+            if run_id else "")
+    return HTMLResponse(f"""<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Trip Guardian</title>
+<style>body{{font-family:Arial,sans-serif;background:#080f1e;color:#e2e8f0;display:flex;justify-content:center;padding:40px 16px}}
+main{{background:#101c30;border:1px solid #1e2b42;border-radius:14px;padding:28px;max-width:520px;width:100%}}
+.en{{direction:ltr;text-align:left;color:#8493a9}} a{{color:#60a5fa}}
+button{{font-size:17px;padding:12px 22px;border:0;border-radius:9px;background:#2563eb;color:#fff;cursor:pointer}}</style></head>
+<body><main><h2>{html.escape(title)}</h2><p>{html.escape(text)}</p>
+<div class="en"><h3>{html.escape(title_en)}</h3><p>{html.escape(text_en)}</p></div>{button}{link}</main></body></html>""")
+
+
+def _confirm_button(label: str) -> str:
+    # The link in the email only OPENS this page; the change happens when the person presses the button.
+    # Email programs open links by themselves to check them for viruses, and that must not count as an answer.
+    return f'<form method="post"><button type="submit">{html.escape(label)}</button></form>'
+
+
+BAD_LINK = ("الرابط غير صالح", "Invalid link", "هذا الرابط غير معروف أو انتهت صلاحيته.", "This link is unknown or has expired.")
+CHOICES = {"go": ("الرحلة مستمرة", "The trip goes ahead"), "delay": ("تأجيل الرحلة", "Delay the trip"),
+           "cancel": ("إلغاء الرحلة", "Cancel the trip")}
+
+
+@app.get("/ack/{token}", response_class=HTMLResponse)
+def ack_page(token: str):
+    if not (db.token_kind(token) or "").startswith("ack:"):
+        return _page(*BAD_LINK)
+    return _page("تأكيد استلام التنبيه", "Confirm you received the alert",
+                 "اضغط الزر ليعرف النظام أنك استلمت التنبيه.", "Press the button so the system knows you got the alert.",
+                 _confirm_button("تم الاستلام · Received"))
+
+
+@app.post("/ack/{token}", response_class=HTMLResponse)
+def ack_confirm(token: str):
+    kind = db.token_kind(token) or ""
+    used = db.use_token(token, kind) if kind.startswith("ack:") else None
+    if used is None:
+        return _page(*BAD_LINK)
+    monitor.acknowledge(used["run_id"], int(kind.split(":")[1]), "email")
+    return _page("تم الاستلام", "Received", "شكراً، سُجّل استلامك للتنبيه.", "Thank you, your confirmation was recorded.",
+                 run_id=used["run_id"])
+
+
+@app.get("/precheck/{token}/{choice}", response_class=HTMLResponse)
+def precheck_page(token: str, choice: Literal["go", "delay", "cancel"]):
+    if db.token_kind(token) != "precheck":
+        return _page(*BAD_LINK)
+    ar, en = CHOICES[choice]
+    return _page(f"فحص ما قبل الانطلاق: {ar}", f"Pre-departure check: {en}", "اضغط الزر لتأكيد اختيارك.",
+                 "Press the button to confirm your choice.", _confirm_button(f"تأكيد · Confirm: {ar}"))
+
+
+@app.post("/precheck/{token}/{choice}", response_class=HTMLResponse)
+def precheck_confirm(token: str, choice: Literal["go", "delay", "cancel"]):
+    used = db.use_token(token, "precheck")
+    if used is None:
+        return _page(*BAD_LINK)
+    answer = monitor.answer_precheck(used["run_id"], choice, "email")
+    ar, en = CHOICES[choice]
+    return _page(ar if answer["ok"] else "لم يُسجّل الاختيار", en if answer["ok"] else "Choice not recorded",
+                 answer["message"], answer["message_en"], run_id=used["run_id"])
+
+
 def mask_email(address: str | None) -> str | None:
     """leader@example.com → l****r@example.com: enough to recognise, not enough to copy."""
     if not address or "@" not in address:
@@ -244,7 +386,7 @@ def overview():
     levels = [t["level"] for t in active if t["level"] is not None]
     warnings, problem = _warnings(_cached("warnings:now", official_warnings, _ok))
     activity = []
-    for e in db.recent_events(("risk", "approval", "action", "error"), 8):
+    for e in db.recent_events(("risk", "approval", "action", "monitor", "error"), 8):
         if e["kind"] == "approval":                                     # its detail names who decided: keep it private
             e = e | {"detail": e.get("option_id", ""), "detail_en": e.get("option_id", "")}
         activity.append({k: e.get(k) for k in ("run_id", "at", "kind", "title", "detail", "detail_en")})

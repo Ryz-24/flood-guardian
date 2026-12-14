@@ -35,8 +35,18 @@ export const getOverview = () => request("/api/overview");
 export const getWeather = (place) => request(`/api/weather?place=${encodeURIComponent(place)}`);
 export const briefingUrl = (runId) => `${BASE}/api/runs/${encodeURIComponent(runId)}/briefing.pdf`;
 
+// Part 2: after the decision (monitoring)
+const runUrl = (runId, rest) => `/api/runs/${encodeURIComponent(runId)}/${rest}`;
+const post = (url, body) => request(url, { method: "POST", body: JSON.stringify(body ?? {}) });
+export const sendLocation = (runId, where) => post(runUrl(runId, "location"), where);
+export const sendTestWarning = (runId, text) => post(runUrl(runId, "test-warning"), { text });
+export const ackAlert = (runId, n) => post(runUrl(runId, `alerts/${n}/ack`));
+export const answerPrecheck = (runId, choice) => post(runUrl(runId, "precheck"), { choice });
+
 // While the agent is in one of these statuses, the page asks again every 2 seconds.
 export const WORKING = ["understanding", "planning", "running_tools", "acting"];
+// While the trip is watched, the page asks again every 5 seconds.
+export const WATCHED = ["scheduled", "monitoring"];
 
 // The date and time boxes give "2026-12-17" and "09:00"; the API wants Amman time with its offset.
 export const toDeparture = (date, time) => `${date}T${time}:00+03:00`;

@@ -46,3 +46,29 @@
 .event-error strong, .event-failed strong { color: #fca5a5; }
 .spin { animation: run-spin 1s linear infinite; }
 @keyframes run-spin { to { transform: rotate(360deg); } }
+
+/* monitoring panel (API part 2) */
+.run-monitor { display: flex; flex-direction: column; gap: 8px; }
+.run-monitor-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.run-monitor-head h3 { margin: 0; }
+.run-demo { background: #3b2a63; color: #d8b4fe; border-radius: 999px; padding: 5px 12px; font-size: 13px; }
+.run-monitor p { margin: 0; display: flex; align-items: center; gap: 6px; }
+.run-monitor-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.run-monitor button { background: #2563eb; color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; font-size: 14px; }
+.run-monitor button:disabled { opacity: 0.5; cursor: default; }
+.run-monitor .btn-go { background: #16a34a; }
+.run-monitor .btn-delay { background: #d97706; }
+.run-monitor .btn-cancel { background: #dc2626; }
+.run-monitor .btn-test { background: #7c3aed; }
+.run-monitor input { background: #0b1527; color: #e2e8f0; border: 1px solid #26354b; border-radius: 8px; padding: 8px 10px; width: 130px; }
+.run-monitor input.wide { flex: 1; min-width: 220px; }
+.run-alert { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid #7f1d1d; background: #2a1418; border-radius: 10px; }
+.run-alert.test { border-color: #6d28d9; background: #1f1636; }
+.run-alert > div { flex: 1; }
+.run-alert ul { margin: 6px 0; padding-inline-start: 18px; line-height: 1.6; }
+.run-alert small { color: #94a3b8; }
+.run-checks { width: 100%; border-collapse: collapse; font-size: 14px; }
+.run-checks td { padding: 6px 4px; border-bottom: 1px solid #1e2b42; }
+.run-checks td.worse { color: #fca5a5; font-weight: bold; }
+.run-checks td.failed { color: #fdba74; }
+.run-status.status-monitoring { background: #3b2a63; color: #d8b4fe; }

@@ -12,6 +12,7 @@ const STYLE = {
   exits: { color: "#22c55e", weight: 3, dashArray: "4 6" },
 };
 const CROSSING_COLOURS = { bridge: "#22c55e", ford: "#ef4444", unknown: "#f59e0b" };
+const PLACE_COLOURS = { destination: "#ef4444", group: "#a855f7" };   // group: last location sent while monitoring
 
 const isEmpty = (layer) => !layer || (layer.type === "FeatureCollection" && layer.features.length === 0);
 
@@ -85,7 +86,7 @@ function RunMap({ layers }) {
         )}
         {!isEmpty(m.places) && (
           <GeoJSON key={`p${key}`} data={m.places}
-            pointToLayer={(f, latlng) => circle(f.properties?.role === "destination" ? "#ef4444" : "#e2e8f0", 8)(f, latlng)}
+            pointToLayer={(f, latlng) => circle(PLACE_COLOURS[f.properties?.role] || "#e2e8f0", 8)(f, latlng)}
             onEachFeature={popup((p) => esc(p.name))} />
         )}
         <FitToLayers layers={all} />
@@ -97,6 +98,9 @@ function RunMap({ layers }) {
         <li><span style={{ background: STYLE.basins.color }} />{t("legend_basin")}</li>
         <li><span className="dot" style={{ background: "#22c55e" }} />{t("legend_exit")}</li>
         <li><span className="dot" style={{ background: "#ef4444" }} />{t("legend_place")}</li>
+        {m.places?.features?.some((f) => f.properties?.role === "group") && (
+          <li><span className="dot" style={{ background: PLACE_COLOURS.group }} />{t("mon_groupHere")}</li>
+        )}
       </ul>
     </div>
   );

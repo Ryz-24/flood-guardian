@@ -5,8 +5,10 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { CheckCircle2, Circle, Loader2, FileDown, AlertTriangle } from "lucide-react";
-import { getRun, sendDecision, briefingUrl, toDeparture, WORKING, LEVEL_COLOURS, ApiError } from "../api";
+import { getRun, sendDecision, briefingUrl, toDeparture, WORKING, WATCHED, LEVEL_COLOURS, ApiError } from "../api";
 import RunMap from "../components/RunMap";
+import MonitorPanel from "../components/MonitorPanel";
+import { useTranslation } from "react-i18next";
 import { useRunText, useLocalized } from "./runTexts";
 import "./RunPage.css";
 
@@ -137,9 +139,11 @@ function RunPage() {
   const { runId } = useParams();
   const t = useRunText();
   const pick = useLocalized();
+  const { i18n } = useTranslation();
   const [run, setRun] = useState(null);
   const [error, setError] = useState(null);
   const [next, setNext] = useState(null);
+  const [refresh, setRefresh] = useState(0);     // a button in the monitoring panel asks for a fresh copy
 
   useEffect(() => {
     let stopped = false;
@@ -152,6 +156,7 @@ function RunPage() {
         setError(null);
         const pdfPending = fresh.decision && !fresh.briefing_pdf && fresh.status !== "error";
         if (WORKING.includes(fresh.status) || pdfPending) timer = setTimeout(load, 2000);
+        else if (WATCHED.includes(fresh.status)) timer = setTimeout(load, 5000);   // monitoring: every 5 s
       } catch (err) {
         if (stopped) return;
         setError(err instanceof ApiError && err.status === 404 ? "notFound" : "network");
@@ -160,7 +165,7 @@ function RunPage() {
     }
     load();
     return () => { stopped = true; clearTimeout(timer); };
-  }, [runId, next]);
+  }, [runId, next, refresh]);
 
   if (error && !run) return <main className="run-page"><p className="run-problem">{t(error)}</p></main>;
   if (!run) return <main className="run-page"><p className="muted">{t("loading")}</p></main>;
@@ -168,6 +173,14 @@ function RunPage() {
   const working = WORKING.includes(run.status);
   const risk = run.risk;
   const chosen = run.decision && (run.proposal?.options || []).find((o) => o.id === run.decision.option_id);
+  // The group's last known location (sent from the monitoring panel) is drawn on the map too.
+  const where = run.monitor?.location;
+  const layers = where && run.map?.places ? {
+    ...run.map,
+    places: { ...run.map.places, features: [...run.map.places.features, {
+      type: "Feature", geometry: { type: "Point", coordinates: [where.lon, where.lat] },
+      properties: { role: "group", name: t("mon_groupHere") } }] },
+  } : run.map;
 
   return (
     <main className="run-page">
@@ -214,7 +227,7 @@ function RunPage() {
 
       <section className="panel">
         <h3>{t("map")}</h3>
-        <RunMap layers={run.map} />
+        <RunMap layers={layers} />
       </section>
 
       {run.status === "awaiting_approval" && <Decision run={run} onDecided={(answer) => setNext(answer)} />}
@@ -227,6 +240,8 @@ function RunPage() {
             : <p className="muted"><Loader2 size={15} className="spin" /> {t("pdfPreparing")}</p>}
         </section>
       )}
+      <MonitorPanel run={run} lang={i18n.language} onChange={() => setRefresh((n) => n + 1)} />
+
       {next?.next_run_id && (
         <section className="panel run-after">
           <p>{t("nextRun")}</p>
