@@ -1,0 +1,11 @@
+# Never put these in the container: secrets, local data, things the build makes itself.
+.env
+*.env
+.git
+**/__pycache__
+**/.pytest_cache
+backend/data
+backend/output
+backend/*.db
+frontend/node_modules
+frontend/dist

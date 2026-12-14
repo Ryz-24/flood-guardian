@@ -499,3 +499,21 @@ def weather(place: str | None = None, lat: float | None = None, lon: float | Non
     warnings, problem = _warnings(_cached(f"warnings:{spot}", lambda: official_warnings(points=[(lat, lon)]), _ok))
     return {"place": place, "lat": lat, "lon": lon, "source": now["source"], "fetched_at": now["fetched_at"],
             **now["data"], "warnings": warnings, "warnings_problem": problem}
+
+
+# --- the web pages, when they are served by this same server (online: see the Dockerfile) ---------
+# Locally the pages run on their own (npm run dev, port 5173) and this folder does not exist.
+STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
+NOT_PAGES = ("api/", "ack/", "precheck/", "end/", "health", "docs", "openapi.json")
+
+if STATIC_DIR.is_dir():
+    @app.get("/{path:path}", include_in_schema=False)
+    def web_page(path: str):
+        """A file of the built pages (scripts, styles, pictures), or index.html for a page address like
+        /runs/r_123 (the React app reads the address and shows the right page)."""
+        if path.startswith(NOT_PAGES):
+            raise HTTPException(404, "not found")
+        wanted = (STATIC_DIR / path).resolve()
+        if path and wanted.is_file() and STATIC_DIR.resolve() in wanted.parents:   # never outside the folder
+            return FileResponse(wanted)
+        return FileResponse(STATIC_DIR / "index.html")

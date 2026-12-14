@@ -240,3 +240,27 @@ def test_the_saved_evidence_is_not_sent_to_the_page(api):
     db.save_run({k: v for k, v in run.items() if k not in ("events", "trip_id", "kind")} | {"evidence": {"TEST": 1}},
                 run["trip_id"], run["kind"])
     assert "evidence" not in client.get(f"/api/runs/{run_id}").json()
+
+
+
+def test_the_server_also_serves_the_built_pages(tmp_path, monkeypatch):
+    """Online, one server gives both the API and the pages (the Dockerfile copies them to backend/static)."""
+    import importlib
+    static = main.Path(main.__file__).resolve().parents[1] / "static"
+    if static.exists():
+        pytest.skip("a real static folder exists here")
+    (static / "assets").mkdir(parents=True)
+    try:
+        (static / "index.html").write_text("<html>TEST app</html>")
+        (static / "assets" / "app.js").write_text("console.log('TEST')")
+        served = importlib.reload(main)
+        client = TestClient(served.app)
+        assert client.get("/health").json() == {"status": "ok"}                   # API routes come first
+        assert "TEST app" in client.get("/runs/r_123").text                       # a page address → the app
+        assert "TEST" in client.get("/assets/app.js").text                        # a built file
+        assert client.get("/api/nothing-here").status_code == 404                 # not hidden behind the app
+        assert "TEST app" in client.get("/../../.env").text                       # never a file outside
+    finally:
+        import shutil
+        shutil.rmtree(static)
+        importlib.reload(main)
