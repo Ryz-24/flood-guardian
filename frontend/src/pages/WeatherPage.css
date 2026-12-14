@@ -213,6 +213,47 @@
   font-size: 12px;
 }
 
+html[dir="rtl"] .weather-page {
+  direction: rtl;
+  text-align: right;
+}
+
+html[dir="rtl"] .weather-header {
+  direction: rtl;
+}
+
+html[dir="rtl"] .current-weather p {
+  direction: rtl;
+}
+
+html[dir="rtl"] .forecast-item {
+  direction: rtl;
+}
+
+html[dir="rtl"] .forecast-item strong {
+  text-align: left;
+}
+
+html[dir="rtl"] .weather-alert {
+  direction: rtl;
+  text-align: right;
+}
+
+html[dir="rtl"] .weather-stat {
+  text-align: right;
+}
+
+html[dir="rtl"] .rainfall-panel,
+html[dir="rtl"] .flood-risk-panel {
+  text-align: right;
+}
+
+html[dir="rtl"] .weather-page select {
+  direction: rtl;
+  text-align: right;
+  font-family: "Tajawal", sans-serif;
+}
+
 @media (max-width: 1000px) {
   .rainfall-section {
     grid-template-columns: 1fr;

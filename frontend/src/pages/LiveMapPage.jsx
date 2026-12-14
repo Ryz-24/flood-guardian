@@ -2,6 +2,7 @@ import { useState } from "react";
 import { MapPin, Navigation, AlertTriangle } from "lucide-react";
 import LiveMap from "../components/LiveMap";
 import "./LiveMapPage.css";
+import { useTranslation } from "react-i18next";
 
 const trips = [
   { id: 1, name: "Amman to Petra", destination: "Petra", risk: "High", participants: 12, location: "Petra", position: [30.3285, 35.4444], },
@@ -10,6 +11,7 @@ const trips = [
 ];
 
 function LiveMapPage() {
+  const { t } = useTranslation();
   const [filter, setFilter] = useState("All");
   const [selectedTrip, setSelectedTrip] = useState(trips[0]);
   const filteredTrips = filter === "All" ? trips : trips.filter((trip) => trip.risk === filter);
@@ -18,28 +20,27 @@ function LiveMapPage() {
     <main className="live-map-page">
       <header className="live-map-header">
         <div>
-          <h1>Live Map</h1>
-          <p>Monitor active trips and their current risk levels.</p>
+          <h1>{t("liveMap")}</h1>
+          <p>{t("monitorTrips")}</p>
         </div>
         <span className="live-status">
-          <span /> Demo Monitoring
-        </span>
+          <span /> {t("demoMonitoring")}</span>
       </header>
 
       <section className="map-summary">
         <div>
           <MapPin />
-          <span>Active Trips</span>
+          <span>{t("activeTrips")}</span>
           <strong>{trips.length}</strong>
         </div>
         <div>
           <AlertTriangle />
-          <span>High Risk</span>
+          <span>{t("highRisk")}</span>
           <strong>{trips.filter((t) => t.risk === "High").length}</strong>
         </div>
         <div>
           <Navigation />
-          <span>Participants</span>
+          <span>{t("participants")}</span>
           <strong>
             {trips.reduce((total, trip) => total + trip.participants, 0)}
           </strong>
@@ -52,23 +53,22 @@ function LiveMapPage() {
         </div>
 
         <aside className="trip-panel">
-          <h2>Active Trips</h2>
+          <h2>{t("activeTrips")}</h2>
 
           <div className="trip-filters">
             {["All", "High", "Medium", "Safe"].map((item) => (
-              <button key={item} className={filter === item ? "selected" : ""} onClick={() => setFilter(item)} >
-                {item}
-              </button>
-            ))}
+               <button key={item} className={filter === item ? "selected" : ""} onClick={() => setFilter(item)} >
+                 {t(`filters.${item.toLowerCase()}`)} </button>
+             ))}
           </div>
 
           {filteredTrips.map((trip) => (
             <button key={trip.id} className={`trip-card ${selectedTrip?.id === trip.id ? "active" : ""}`} onClick={() => setSelectedTrip(trip)} >
               <div>
-                <strong>{trip.name}</strong>
-                <span>{trip.participants} participants</span>
+                <strong>{t(`routes.${trip.id}`)}</strong>
+                <span>{trip.participants} {t("participants")}</span>
               </div>
-              <span className={`risk-label ${trip.risk.toLowerCase()}`}>
+              <span className={`risk-label ${t(`risk.${trip.risk.toLowerCase()}`)}`}>
                 {trip.risk}
               </span>
             </button>
@@ -76,11 +76,11 @@ function LiveMapPage() {
 
           {selectedTrip && filteredTrips.some((t) => t.id === selectedTrip.id) && (
             <div className="selected-trip">
-              <h3>Selected Trip</h3>
-              <p><strong>Route:</strong> {selectedTrip.name}</p>
-              <p><strong>Destination:</strong> {selectedTrip.destination}</p>
-              <p><strong>Participants:</strong> {selectedTrip.participants}</p>
-              <p><strong>Risk:</strong> {selectedTrip.risk}</p>
+              <h3>{t("selectedTrip")}</h3>
+              <p><strong>{t("route")}:</strong> {t(`routes.${selectedTrip.id}`)}</p>
+              <p><strong>{t("destination")}:</strong> {t(`cities.${selectedTrip.destination}`)}</p>
+              <p><strong>{t("participants")}:</strong> {selectedTrip.participants}</p>
+              <p><strong>{t("riskLevel")}:</strong> {t(`risk.${selectedTrip.risk.toLowerCase()}`)}</p>
             </div>
           )}
         </aside>

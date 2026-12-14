@@ -64,7 +64,7 @@ function Dashboard() {
               <h3>{t("liveMonitoringMap")}</h3>
               <p>{t("monitoredLocations")}</p>
             </div>
-            <span className="live-badge">LIVE</span>
+            <span className="live-badge">{t("live")}</span>
           </div>
 
           <LiveMap />

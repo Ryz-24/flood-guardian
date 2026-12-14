@@ -17,7 +17,12 @@
     "Zarqa": "الزرقاء",
     "Irbid": "إربد",
     "Aqaba": "العقبة",
-    "Petra": "البتراء"
+    "Petra": "البتراء",
+    "Dead Sea": "البحر الميت",
+    "Jerash": "جرش",
+    "Ajloun": "عجلون",
+    "Madaba": "مادبا",
+    "Karak": "الكرك"
   },
 
   "partlyCloudy": "غائم جزئياً",
@@ -112,7 +117,120 @@
 "low": "منخفض",
 "medium": "متوسط",
 "high": "مرتفع",
-"riskLevel": "مستوى الخطر"
+"riskLevel": "مستوى الخطر",
+
+"registerTripTitle": "تسجيل رحلة",
+"registerTripDescription": "أدخل تفاصيل رحلتك للتحقق من سلامة المسار والظروف الجوية.",
+"tripInformation": "معلومات الرحلة",
+"startingLocation": "موقع الانطلاق",
+"startingLocationPlaceholder": "أدخل موقع الانطلاق",
+"destination": "الوجهة",
+"destinationPlaceholder": "أدخل الوجهة",
+"departureDate": "تاريخ المغادرة",
+"departureTime": "وقت المغادرة",
+"participants": "المشاركون",
+"numberOfParticipants": "عدد المشاركين",
+"participantsPlaceholder": "أدخل عدد المشاركين",
+"groupLeaderInformation": "معلومات قائد المجموعة",
+"leaderName": "اسم قائد المجموعة",
+"leaderNamePlaceholder": "أدخل اسم قائد المجموعة",
+"leaderEmail": "البريد الإلكتروني لقائد المجموعة",
+"leaderEmailPlaceholder": "أدخل البريد الإلكتروني لقائد المجموعة",
+"submitTrip": "تسجيل الرحلة",
+
+"tripDetails": "تفاصيل الرحلة",
+"tripType": "نوع الرحلة",
+"selectTripType": "اختر نوع الرحلة",
+"hiking": "المشي لمسافات طويلة",
+"tourism": "سياحة",
+"educational": "رحلة تعليمية",
+"other": "أخرى",
+"tripDescription": "وصف الرحلة",
+"tripDescriptionPlaceholder": "صف رحلتك...",
+"tripSubmitted": "تم تسجيل رحلتك بنجاح!",
+
+"selectStartingLocation": "اختر موقع الانطلاق",
+"selectDestination": "اختر الوجهة",
+
+"differentLocations": "يجب أن يكون موقع الانطلاق مختلفاً عن الوجهة.",
+
+"sidebarSubtitle": "نظام مراقبة السيول",
+"menu": "القائمة",
+"live": "مباشر",
+
+"monitorTrips": "راقب الرحلات النشطة ومستويات المخاطر الحالية.",
+"demoMonitoring": "مراقبة تجريبية",
+"highRisk": "خطورة مرتفعة",
+"selectedTrip": "الرحلة المحددة",
+"route": "المسار",
+
+"filters": {
+  "all": "الكل",
+  "high": "مرتفع",
+  "medium": "متوسط",
+  "safe": "آمن"
+},
+"risk": {
+  "high": "مرتفع",
+  "medium": "متوسط",
+  "safe": "آمن"
+},
+"routes": {
+  "1": "من عمّان إلى البتراء",
+  "2": "من إربد إلى عجلون",
+  "3": "من عمّان إلى البحر الميت"
+},
+
+"emergencyEmail": "البريد الإلكتروني لتلقي تنبيهات الطوارئ",
+"emergencyEmailPlaceholder": "أدخل البريد الإلكتروني لاستقبال تنبيهات الطوارئ",
+
+
+
+
+"temperature": "درجة الحرارة",
+"windDirection": "اتجاه الرياح",
+"rainfallAmount": "كمية الأمطار",
+"rainfallIntensity": "شدة هطول الأمطار",
+"floodWarning": "تحذير من الفيضانات",
+"flashFloodWarning": "تحذير من السيول المفاجئة",
+"weatherStation": "محطة رصد الطقس",
+"lastUpdated": "آخر تحديث",
+"weatherUnavailable": "بيانات الطقس غير متاحة",
+"noWeatherAlerts": "لا توجد تنبيهات جوية",
+
+"emergencyAlert": "تنبيه طارئ",
+"criticalAlert": "تنبيه حرج",
+"warning": "تحذير",
+"alertDetails": "تفاصيل التنبيه",
+"alertTime": "وقت التنبيه",
+"affectedArea": "المنطقة المتأثرة",
+"safetyInstructions": "إرشادات السلامة",
+"evacuationNotice": "إشعار بالإخلاء",
+"emergencyContact": "جهة الاتصال في حالات الطوارئ",
+"notificationEmail": "البريد الإلكتروني للإشعارات",
+
+"tripStatus": "حالة الرحلة",
+"upcomingTrip": "رحلة قادمة",
+"ongoingTrip": "رحلة جارية",
+"completedTrip": "رحلة مكتملة",
+"cancelledTrip": "رحلة ملغاة",
+"safeRoute": "مسار آمن",
+"unsafeRoute": "مسار غير آمن",
+"routeWarning": "تحذير بشأن المسار",
+"noActiveTrips": "لا توجد رحلات نشطة",
+"tripNotFound": "لم يتم العثور على الرحلة",
+
+"loading": "جارٍ التحميل...",
+"error": "حدث خطأ",
+"somethingWentWrong": "حدث خطأ ما",
+"connectionError": "خطأ في الاتصال",
+"serverUnavailable": "الخادم غير متاح",
+"noDataAvailable": "لا توجد بيانات متاحة",
+"retry": "إعادة المحاولة",
+"success": "تمت العملية بنجاح",
+"dataUnavailable": "البيانات غير متوفرة",
+"liveData": "بيانات مباشرة",
+"demoData": "بيانات تجريبية"
 
 }
 

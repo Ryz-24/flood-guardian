@@ -1,6 +1,7 @@
 import { useEffect } from "react"; 
 import { MapContainer, TileLayer, CircleMarker, Popup,useMap,} from "react-leaflet";
 import "./LiveMap.css";
+import { useTranslation } from "react-i18next";
 
 const locations = [
   { name: "Amman", position: [31.9539, 35.9106], type: "Monitoring Station" },
@@ -13,7 +14,6 @@ const locations = [
 
 function MapUpdater({ selectedTrip }) { 
   const map = useMap();
-
   useEffect(() => { 
     if (selectedTrip) { map.flyTo(selectedTrip.position, 10, { duration: 1.2 }); }
   }, [selectedTrip, map]); 
@@ -22,6 +22,8 @@ function MapUpdater({ selectedTrip }) {
 } 
 
 function LiveMap({ trips = [], selectedTrip = null, onSelectTrip = () => {},}) {
+  const { t } = useTranslation();
+
   return (
     <div className="live-map-container">
       <MapContainer center={[31.2, 36.5]} zoom={7} minZoom={6} maxZoom={15} scrollWheelZoom={true} className="jordan-map" >
@@ -47,13 +49,13 @@ function LiveMap({ trips = [], selectedTrip = null, onSelectTrip = () => {},}) {
         weight: 2,
       }}
     >
-      <Popup>
-        <strong>{trip.name}</strong>
-        <br />
-        Risk: {trip.risk}
-        <br />
-        Participants: {trip.participants}
-      </Popup>
+     <Popup>
+       <strong>{t(`routes.${trip.id}`)}</strong>
+      <br />
+       {t("riskLevel")}: {t(`risk.${trip.risk.toLowerCase()}`)}
+      <br />
+       {t("participants")}: {trip.participants}
+     </Popup>
     </CircleMarker>
   );
 })}

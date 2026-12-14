@@ -189,6 +189,35 @@
   color: #e5eaf3;
 }
 
+html[dir="rtl"] .live-map-page {
+  direction: rtl;
+  text-align: right;
+}
+
+html[dir="rtl"] .live-map-header,
+html[dir="rtl"] .map-summary div,
+html[dir="rtl"] .live-map-layout {
+  direction: rtl;
+}
+
+html[dir="rtl"] .map-summary strong {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+html[dir="rtl"] .trip-card {
+  direction: rtl;
+  text-align: right;
+}
+
+html[dir="rtl"] .selected-trip {
+  text-align: right;
+}
+
+html[dir="rtl"] .trip-filters {
+  direction: rtl;
+}
+
 @media (max-width: 1000px) {
   .live-map-layout {
     grid-template-columns: 1fr;

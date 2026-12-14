@@ -11,15 +11,6 @@
   "weatherTitle": "Weather Monitoring",
   "weatherDescription": "Monitor weather conditions and flood risks across Jordan.",
   "jordan": "Jordan",
-
-  "cities": {
-    "Amman": "Amman",
-    "Zarqa": "Zarqa",
-    "Irbid": "Irbid",
-    "Aqaba": "Aqaba",
-    "Petra": "Petra"
-  },
-
   "partlyCloudy": "Partly Cloudy",
   "feelsLike": "Feels Like",
   "humidity": "Humidity",
@@ -113,7 +104,128 @@
 "low": "Low",
 "medium": "Medium",
 "high": "High",
-"riskLevel": "Risk Level"
+
+"emergencyEmail": "Emergency Notification Email",
+"emergencyEmailPlaceholder": "Enter email to receive emergency alerts",
+
+"registerTripTitle": "Register a Trip",
+"registerTripDescription": "Enter your trip details to check route safety and weather conditions.",
+"tripInformation": "Trip Information",
+"startingLocation": "Starting Location",
+"startingLocationPlaceholder": "Enter starting location",
+"destination": "Destination",
+"destinationPlaceholder": "Enter destination",
+"departureDate": "Departure Date",
+"departureTime": "Departure Time",
+"participants": "Participants",
+"numberOfParticipants": "Number of Participants",
+"participantsPlaceholder": "Enter number of participants",
+"groupLeaderInformation": "Group Leader Information",
+"leaderName": "Leader Name",
+"leaderEmail": "Leader Email",
+"leaderEmailPlaceholder": "Enter leader email",
+"contactNumberPlaceholder": "Enter phone number",
+"submitTrip": "Register Trip",
+
+"tripDetails": "Trip Details",
+"tripType": "Trip Type",
+"selectTripType": "Select trip type",
+"hiking": "Hiking",
+"tourism": "Tourism",
+"educational": "Educational",
+"other": "Other",
+"tripDescription": "Trip Description",
+"tripDescriptionPlaceholder": "Describe your trip...",
+"tripSubmitted": "Your trip has been registered successfully!",
+
+"selectStartingLocation": "Select starting location",
+"selectDestination": "Select destination",
+"cities": {
+  "Amman": "Amman",
+  "Zarqa": "Zarqa",
+  "Irbid": "Irbid",
+  "Aqaba": "Aqaba",
+  "Petra": "Petra",
+  "Dead Sea": "Dead Sea",
+  "Jerash": "Jerash",
+  "Ajloun": "Ajloun",
+  "Madaba": "Madaba",
+  "Karak": "Karak"
+},
+
+"differentLocations": "Starting location and destination must be different.",
+"sidebarSubtitle": "FLASH FLOOD MONITOR",
+"menu": "MENU",
+"live": "LIVE",
+
+"monitorTrips": "Monitor active trips and their current risk levels.",
+"demoMonitoring": "Demo Monitoring",
+"highRisk": "High Risk",
+"selectedTrip": "Selected Trip",
+"route": "Route",
+"riskLevel": "Risk Level",
+"filters": {
+  "all": "All",
+  "high": "High",
+  "medium": "Medium",
+  "safe": "Safe"
+},
+"risk": {
+  "high": "High",
+  "medium": "Medium",
+  "safe": "Safe"
+},
+"routes": {
+  "1": "Amman to Petra",
+  "2": "Irbid to Ajloun",
+  "3": "Amman to Dead Sea"
+},
+
+"EXTRA":"extra",
 
 
+"temperature": "Temperature",
+"windDirection": "Wind Direction",
+"rainfallAmount": "Rainfall Amount",
+"rainfallIntensity": "Rainfall Intensity",
+"floodWarning": "Flood Warning",
+"flashFloodWarning": "Flash Flood Warning",
+"weatherStation": "Weather Station",
+"lastUpdated": "Last Updated",
+"weatherUnavailable": "Weather Data Unavailable",
+"noWeatherAlerts": "No Weather Alerts",
+
+"emergencyAlert": "Emergency Alert",
+"criticalAlert": "Critical Alert",
+"warning": "Warning",
+"alertDetails": "Alert Details",
+"alertTime": "Alert Time",
+"affectedArea": "Affected Area",
+"safetyInstructions": "Safety Instructions",
+"evacuationNotice": "Evacuation Notice",
+"emergencyContact": "Emergency Contact",
+"notificationEmail": "Notification Email",
+
+"tripStatus": "Trip Status",
+"upcomingTrip": "Upcoming Trip",
+"ongoingTrip": "Ongoing Trip",
+"completedTrip": "Completed Trip",
+"cancelledTrip": "Cancelled Trip",
+"safeRoute": "Safe Route",
+"unsafeRoute": "Unsafe Route",
+"routeWarning": "Route Warning",
+"noActiveTrips": "No Active Trips",
+"tripNotFound": "Trip Not Found",
+
+"loading": "Loading...",
+"error": "An Error Occurred",
+"somethingWentWrong": "Something Went Wrong",
+"connectionError": "Connection Error",
+"serverUnavailable": "Server Unavailable",
+"noDataAvailable": "No Data Available",
+"retry": "Retry",
+"success": "Operation Successful",
+"dataUnavailable": "Data Unavailable",
+"liveData": "Live Data",
+"demoData": "Demo Data"
 }

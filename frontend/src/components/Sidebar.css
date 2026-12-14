@@ -1,14 +1,31 @@
-
 .sidebar {
-  width: 260px;
-  min-height: 100vh;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 75px; /* Collapsed width */
+  height: 100vh;
   background: #0b1426;
   border-right: 1px solid #1e2b42;
-  padding: 28px 18px;
+  padding: 20px 10px;
   display: flex;
   flex-direction: column;
+  align-items: center;
   color: #cbd5e1;
-  flex-shrink: 0;
+  z-index: 1001;
+  overflow-y: auto;
+  transition: width 0.3s ease;
+}
+
+.sidebar.expanded {
+  width: 260px; /* Expanded width */
+}
+
+html[dir="rtl"] .sidebar {
+  left: auto;
+  right: 0;
+  border-right: none;
+  border-left: 1px solid #1e2b42;
 }
 
 .sidebar-logo {
@@ -103,7 +120,7 @@
 .language-switcher {
   display: flex;
   gap: 6px;
-  margin: 15px 20px;
+  margin: 15px 0;
   padding: 5px;
   background: #111e32;
   border: 1px solid #263b55;
@@ -126,3 +143,58 @@
   color: white;
 }
 
+.sidebar-toggle {
+  background: transparent;
+  color: white;
+  border: none;
+  cursor: pointer;
+  padding: 10px;
+  margin-bottom: 25px;
+}
+
+.sidebar-logo {
+  justify-content: center;
+  margin-bottom: 35px;
+}
+
+.sidebar.expanded .sidebar-logo {
+  justify-content: flex-start;
+}
+
+.sidebar-section {
+  width: 100%;
+}
+
+.sidebar-item {
+  justify-content: center;
+  padding: 13px 0;
+}
+
+.sidebar.expanded .sidebar-item {
+  justify-content: flex-start;
+  padding: 13px 12px;
+}
+
+.sidebar-language {
+  margin-top: auto;
+}
+
+.app-content {
+  margin-left: 75px;
+  transition: margin-left 0.3s ease;
+  min-height: 100vh;
+}
+
+.app-content.expanded {
+  margin-left: 260px;
+}
+
+html[dir="rtl"] .app-content {
+  margin-left: 0;
+  margin-right: 75px;
+}
+
+html[dir="rtl"] .app-content.expanded {
+  margin-left: 0;
+  margin-right: 260px;
+}

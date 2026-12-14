@@ -324,11 +324,56 @@
   margin-bottom: 0;
 }
 
+/* Arabic RTL Dashboard */
+html[dir="rtl"] .dashboard {
+  direction: rtl;
+  text-align: right;
+}
 
+html[dir="rtl"] .dashboard-header {
+  direction: rtl;
+}
+
+html[dir="rtl"] .header-right {
+  flex-direction: row;
+}
+
+html[dir="rtl"] .stat-top {
+  direction: rtl;
+}
+
+html[dir="rtl"] .panel-heading {
+  direction: rtl;
+}
+
+html[dir="rtl"] .alert-item {
+  direction: rtl;
+  text-align: right;
+}
+
+html[dir="rtl"] .alert-item span {
+  direction: rtl;
+}
+
+html[dir="rtl"] .activity-item {
+  direction: rtl;
+  text-align: right;
+}
+
+html[dir="rtl"] .activity-item small {
+  margin-left: 0;
+  margin-right: auto;
+}
 
 @media (max-width: 1100px) {
   .stats-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .recommendations-weather-grid {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -357,9 +402,4 @@
   .system-status {
     font-size: 10px;
   }
-  @media (max-width: 900px) {
-  .recommendations-weather-grid {
-    grid-template-columns: 1fr;
-  }
-}
 }

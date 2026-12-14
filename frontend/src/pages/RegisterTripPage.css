@@ -1,0 +1,217 @@
+
+.register-trip-page {
+  padding: 30px;
+  color: #e2e8f0;
+  min-height: 100vh;
+}
+
+.register-trip-header {
+  margin-bottom: 30px;
+}
+
+.register-trip-header h1 {
+  font-size: 28px;
+  color: #f1f5f9;
+  margin-bottom: 8px;
+}
+
+.register-trip-header p {
+  color: #94a3b8;
+  font-size: 14px;
+}
+
+.register-trip-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: 1200px;
+}
+
+.trip-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 24px;
+}
+
+.trip-form-section {
+  padding: 20px 24px;
+}
+
+.trip-form-section {
+  background: #101c30;
+  border: 1px solid #26354b;
+  border-radius: 12px;
+  padding: 24px;
+}
+
+.trip-form-section h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #60a5fa;
+  font-size: 18px;
+  margin-bottom: 22px;
+}
+
+.trip-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.trip-form-section label {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  color: #cbd5e1;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.trip-form-section input {
+  width: 100%;
+  padding: 12px 14px;
+  background: #0b1628;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  color: #e2e8f0;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.trip-form-section input::placeholder {
+  color: #64748b;
+}
+
+.trip-form-section input:focus {
+  border-color: #3b82f6;
+}
+
+.trip-form-section input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+}
+
+.register-trip-button {
+  align-self: flex-start;
+  padding: 13px 28px;
+  background: #2563eb;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.register-trip-button:hover {
+  background: #1d4ed8;
+}
+
+.trip-form-section select,
+.trip-form-section textarea {
+  width: 100%;
+  padding: 12px 14px;
+  background: #0b1628;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  color: #e2e8f0;
+  font-size: 14px;
+  outline: none;
+  font-family: inherit;
+}
+
+.trip-form-section select:focus,
+.trip-form-section textarea:focus {
+  border-color: #3b82f6;
+}
+
+.trip-form-section textarea {
+  resize: vertical;
+}
+
+.trip-success-message {
+  color: #4ade80;
+  margin-top: 18px;
+  font-size: 14px;
+}
+html[dir="rtl"] .register-trip-page {
+  direction: rtl;
+  text-align: right;
+}
+
+html[dir="rtl"] .trip-form-section label {
+  text-align: right;
+}
+
+html[dir="rtl"] .trip-form-section input,
+html[dir="rtl"] .trip-form-section select,
+html[dir="rtl"] .trip-form-section textarea {
+  font-family: "Tajawal", sans-serif;
+  direction: rtl;
+  text-align: right;
+}
+
+/* Responsive layout */
+@media (max-width: 650px) {
+  .register-trip-page {
+    padding: 20px;
+  }
+
+  @media (max-width: 800px) {
+  .trip-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+  .trip-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .trip-form-section {
+    padding: 18px;
+  }
+
+  .register-trip-button {
+    width: 100%;
+  }
+}
+/* Tablet screens */
+@media (max-width: 900px) {
+  .register-trip-page {
+    padding: 24px;
+  }
+
+  .register-trip-form {
+    max-width: 100%;
+  }
+}
+
+/* Mobile screens */
+@media (max-width: 600px) {
+  .register-trip-page {
+    padding: 16px;
+  }
+
+  .register-trip-header h1 {
+    font-size: 23px;
+  }
+
+  .trip-form-section {
+    padding: 16px;
+  }
+
+  .trip-form-section h2 {
+    font-size: 16px;
+  }
+
+  .trip-form-grid {
+    grid-template-columns: 1fr;
+    gap: 15px;
+  }
+
+  .register-trip-button {
+    width: 100%;
+  }
+}
