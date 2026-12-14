@@ -1,6 +1,6 @@
 """Roads: driving routes between two places, and a Google Maps link that opens a route.
 
-road_routes asks OpenRouteService (free, needs ORS_API_KEY) for the fastest driving route and,
+road_routes asks OpenRouteService for the fastest driving route and,
 when the trip is short enough, up to 2 more alternatives. Our tools then check every route for
 wadi crossings (road_crossings), and the risk code compares them. This file only FETCHES routes:
 it never judges which one is better.
@@ -62,7 +62,7 @@ def road_routes(origin, dest, alternatives: int = 3) -> dict:
     if not 1 <= int(alternatives) <= MAX_ALTERNATIVES:
         raise ToolError(f"alternatives must be between 1 and {MAX_ALTERNATIVES}")
 
-    body = {"coordinates": [[a[1], a[0]], [b[1], b[0]]], "instructions": False}   # ORS wants [lon, lat]
+    body = {"coordinates": [[a[1], a[0]], [b[1], b[0]]], "instructions": False}   # ORS needs [lon, lat]
     note = None
     want_more = alternatives > 1
     if want_more and _straight_km(a, b) > ALTERNATIVES_MAX_KM * 0.9:

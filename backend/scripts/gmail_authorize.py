@@ -23,7 +23,7 @@ import requests
 
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
-from app import config  # noqa: E402
+from app import config
 
 ENV_FILE = config.ROOT / ".env"
 SCOPE = "https://www.googleapis.com/auth/gmail.send"

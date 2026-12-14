@@ -2,7 +2,7 @@
 
 Two jobs:
 1. One safe way to call an outside web service (timeout + retries + clear errors).
-2. One shape for every tool result: the envelope from docs/contract.md.
+2. One shape for every tool result.
 
 How a tool uses this:
 

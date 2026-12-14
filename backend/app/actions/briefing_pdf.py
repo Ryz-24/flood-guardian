@@ -2,11 +2,9 @@
 
 It shows: the trip, the risk level and why, the option chosen, the high-ground exits,
 who decided and when, and which sources the agent used.
-The agent fills the `briefing` dict (shape in docs/contract.md, section 4); this file only shows it.
+The agent fills the `briefing` dict; this file only shows it.
 
 Built with WeasyPrint: we write an HTML page (Arabic, right-to-left) and WeasyPrint prints it to PDF.
-Safety: every value is escaped before it goes into the HTML (a trip title could contain "<..."),
-and WeasyPrint is not allowed to fetch ANY file or web address while printing.
 """
 from __future__ import annotations
 
@@ -20,11 +18,11 @@ from weasyprint import HTML
 from app.tools.common import AMMAN, ToolError, tool
 
 BACKEND = Path(__file__).resolve().parents[2]
-OUTPUT_DIR = BACKEND / "output" / "briefings"      # backend/output/ is in .gitignore
+OUTPUT_DIR = BACKEND / "output" / "briefings"
 
 # The words shown next to each level number: the same 0-3 scale as the agent's risk code.
 # 0 means the agent did not have enough information to judge. Change them here only.
-# We never call any level "safe" (آمن): nobody can promise that.
+# We never call any level "safe".
 LEVEL_LABELS = {0: "معلومات غير كافية", 1: "منخفض", 2: "متوسط", 3: "مرتفع"}
 LEVEL_COLOURS = {0: "#616161", 1: "#2e7d32", 2: "#ef6c00", 3: "#c62828"}
 

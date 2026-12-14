@@ -11,7 +11,7 @@ from app import config
 from app.tools.common import ToolError, http_json
 
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-TIMEOUT_S = 60      # the AI can take a while to think; our default 10 s is too short
+TIMEOUT_S = 60
 RETRIES = 1
 
 

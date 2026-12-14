@@ -1,7 +1,6 @@
-"""Waterways: is a point in (or right next to) a wadi bed?
+"""Waterways: is a point in (or right next to) a wadi?
 
-Uses Overpass, the query service of OpenStreetMap (free, no key, shared by everyone:
-we keep questions small and never repeat them).
+Uses Overpass, the query service of OpenStreetMap.
 """
 from __future__ import annotations
 
@@ -27,8 +26,8 @@ WATERWAY_TYPES = "river|stream|wadi|brook"   # natural channels that can carry a
 MAX_POINTS = 50
 
 # The backup for when every Overpass server is down: HydroRIVERS lines in data/processed/jordan_hydro.gpkg.
-# They have no names, no bridges and no fords, and they are drawn on a ~460 m grid (15 arc-seconds),
-# so a line can be a few hundred metres away from the real wadi bed. We allow for that.
+# They have no names, no bridges and no fords, and they are drawn on a ~460 m grid (15 arc seconds),
+# so a line can be a few hundred metres away from the real wadi. We allow for that.
 SOURCE = "overpass (openstreetmap); backup: hydrorivers (local file)"
 OVERPASS_NAME = "overpass (openstreetmap)"
 LOCAL_NAME = "hydrorivers (hydrosheds, local file)"

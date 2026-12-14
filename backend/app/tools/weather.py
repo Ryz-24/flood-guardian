@@ -1,4 +1,4 @@
-"""Weather tools: how much rain falls on a set of points, from Open-Meteo (no key)."""
+"""Weather tools: how much rain falls on a set of points, from Open-Meteo."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -92,7 +92,7 @@ def rain_forecast(points, start, end) -> dict:
 
 @tool("open-meteo archive")
 def rain_history(points, day) -> dict:
-    """Rain that really fell over `points` on a past day, hour by hour (for the 2018 replay)."""
+    """Rain that really fell over `points` on a past day, hour by hour."""
     _check_points(points)
     d = date.fromisoformat(day) if isinstance(day, str) else day
     if d >= date.today():
@@ -106,7 +106,7 @@ def rain_history(points, day) -> dict:
 # Ensemble: about 40 versions of the same forecast, to know how sure it is.
 
 ENSEMBLE_URL = "https://ensemble-api.open-meteo.com/v1/ensemble"
-ENSEMBLE_MODEL = "icon_seamless"   # the German weather service's ensemble, covers Jordan
+ENSEMBLE_MODEL = "icon_seamless"
 ENSEMBLE_MAX_DAYS = 7
 
 

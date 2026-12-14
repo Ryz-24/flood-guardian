@@ -29,7 +29,7 @@ SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
 FROM_NAME = "Flood-Guardian (visionZ)"
 TIMEOUT_S = 30
 MAX_RECIPIENTS = 5
-MAX_ATTACHMENTS_MB = 5           # our PDFs are tiny; this keeps one request small
+MAX_ATTACHMENTS_MB = 5
 EMAIL_PATTERN = re.compile(r"^[^@\s<>,;]+@[^@\s<>,;]+\.[A-Za-z]{2,}$")
 
 
@@ -115,7 +115,7 @@ def send_email(to, subject: str, html: str, attachments=None) -> dict:
     msg = _build_message(sender, recipients, subject, html, attachments)
     token = _access_token()
 
-    raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()      # Gmail wants the whole message in base64url
+    raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
     try:
         sent = http_json("POST", SEND_URL, headers={"Authorization": f"Bearer {token}"},
                          json={"raw": raw}, timeout=TIMEOUT_S, retries=0)   # never resend automatically

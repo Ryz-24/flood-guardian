@@ -1,10 +1,10 @@
-"""The web API: what Hadeel's pages call (contract section 5).
+"""The web API: what the frontend's pages call.
 
 Run it locally from the backend folder:   uvicorn app.main:app --reload
 Then open http://localhost:8000/docs to try every route in the browser (FastAPI writes that page itself).
 
 There is no sign-in. A run is reached by its random id (in the page address and in emails), so
-whoever has the link acts as the trip leader. Never put the run id anywhere public.
+whoever has the link acts as the trip leader..
 """
 from __future__ import annotations
 
@@ -27,8 +27,6 @@ from app.tools.common import now_iso
 
 app = FastAPI(title="Flash-Flood Trip Guardian", version="0.1")
 
-# Hadeel's page runs on another address while developing (Vite, port 5173); browsers block that
-# unless the API says it's allowed. ALLOWED_ORIGINS in .env can list more, separated by commas.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in config.get("ALLOWED_ORIGINS", "http://localhost:5173").split(",") if o.strip()],
@@ -37,11 +35,11 @@ app.add_middleware(
 )
 
 EMAIL = re.compile(r"^[^@\s<>,;]+@[^@\s<>,;]+\.[A-Za-z]{2,}$")
-MAX_NEW_TRIPS_PER_HOUR = 30          # each trip costs real service calls (and AI): stop floods of requests
+MAX_NEW_TRIPS_PER_HOUR = 30
 _recent_trips: deque[float] = deque()
 
 
-# --- request bodies (FastAPI checks them and answers 422 with the reason if they're wrong) -----------
+# --- request bodies (FastAPI checks them and answers with the reason if they're wrong) -----------
 
 class TripIn(BaseModel):
     goal: str = Field(min_length=2, max_length=300)

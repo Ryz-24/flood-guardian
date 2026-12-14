@@ -48,7 +48,7 @@ runs = Table(
     Column("status", String(30), nullable=False),
     Column("created_at", String(32), nullable=False),
     Column("updated_at", String(32), nullable=False),
-    Column("risk_level", Integer),                      # copied out of `body` so the log is quick to read
+    Column("risk_level", Integer),
     Column("body", Text, nullable=False),               # the run object as JSON (contract section 5)
 )
 events = Table(
@@ -71,7 +71,7 @@ tokens = Table(
     "tokens", meta,
     Column("token", String(64), primary_key=True),
     Column("run_id", String(20), nullable=False, index=True),
-    Column("kind", String(20), nullable=False),         # ack, precheck
+    Column("kind", String(20), nullable=False),
     Column("created_at", String(32), nullable=False),
     Column("expires_at", String(32), nullable=False),
     Column("used_at", String(32)),

@@ -8,7 +8,7 @@ Reads  (big, never in git): data/raw/hybas_eu_lev12_v1c.shp
 Writes (small):             data/processed/jordan_hydro.gpkg  (two layers: "basins" and "rivers")
 
 Data: HydroSHEDS - HydroBASINS v1c and HydroRIVERS v1.0 (Lehner & Grill, 2013),
-https://www.hydrosheds.org - free for educational and commercial use.
+https://www.hydrosheds.org.
 """
 
 import sys
@@ -19,7 +19,7 @@ import pyogrio
 
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))            # so that "app" can be imported when run as a script
-from app.tools.basins import everything_upstream  # noqa: E402  (same upstream walk as the tool)
+from app.tools.basins import everything_upstream
 
 RAW = BACKEND / "data" / "raw"
 BASINS_SHP = RAW / "hybas_eu_lev12_v1c.shp"
