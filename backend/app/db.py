@@ -247,3 +247,25 @@ def use_token(token: str, kind: str) -> dict[str, Any] | None:
         if row.used_at is None:
             db.execute(update(tokens).where(tokens.c.token == token).values(used_at=now_iso()))
         return {"run_id": row.run_id, "first_use": row.used_at is None}
+
+
+def latest_runs(limit: int = 200) -> list[dict[str, Any]]:
+    """The newest runs (newest first), each as its run object without events. For the overview pages."""
+    with connect().connect() as db:
+        rows = db.execute(select(runs).order_by(runs.c.created_at.desc()).limit(limit)).all()
+    return [json.loads(r.body) | {"status": r.status, "trip_id": r.trip_id, "kind": r.kind,
+                                  "created_at": r.created_at, "risk_level": r.risk_level} for r in rows]
+
+
+def recent_events(kinds: tuple[str, ...], limit: int = 10) -> list[dict[str, Any]]:
+    """The newest events of these kinds across all runs (newest first), each with its run_id."""
+    found = []
+    with connect().connect() as db:
+        rows = db.execute(select(events.c.run_id, events.c.body).order_by(events.c.id.desc()).limit(limit * 20)).all()
+    for r in rows:
+        event = json.loads(r.body)
+        if event.get("kind") in kinds:
+            found.append(event | {"run_id": r.run_id})
+            if len(found) >= limit:
+                break
+    return found

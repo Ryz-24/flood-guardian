@@ -24,6 +24,9 @@ from app import config, db
 from app.agent.act import GOES_AHEAD, NEEDS_NEW_TIME, act_on_decision
 from app.agent.loop import run_agent, start_run
 from app.tools.common import now_iso
+from app.tools.geocode import geocode
+from app.tools.jmd import official_warnings
+from app.tools.weather import weather_now
 
 app = FastAPI(title="Flash-Flood Trip Guardian", version="0.1")
 
@@ -178,3 +181,106 @@ def decision_log():
     """Every run: trip, risk level, decision, who (masked), when (newest first). The page is public, so
     emails are masked."""
     return [row | {"decided_by": mask_email(row.get("decided_by"))} for row in db.decision_log()]
+
+
+# --- overview pages: Dashboard, Live map, Weather (real data only) ---------------------------------
+
+ACTIVE = {"understanding", "planning", "running_tools", "awaiting_approval", "acting", "scheduled", "monitoring"}
+CACHE_S = 600                     # outside services are asked at most every 10 minutes per question
+_cache: dict[str, tuple[float, object]] = {}
+
+# The cities on the pages' lists (same points as the Live map). Anything else is looked up with geocode.
+CITIES = {
+    "Amman": (31.9539, 35.9106), "Zarqa": (32.0728, 36.0880), "Irbid": (32.5556, 35.8500),
+    "Aqaba": (29.5321, 35.0063), "Petra": (30.3285, 35.4444), "Dead Sea": (31.5590, 35.5800),
+    "Jerash": (32.2803, 35.8993), "Ajloun": (32.3326, 35.7517), "Madaba": (31.7167, 35.7939), "Karak": (31.1853, 35.7048),
+}
+
+
+def _cached(key: str, make, keep=lambda value: True):
+    """Reuse an answer for 10 minutes. Failed answers are not kept, so the next visit tries again."""
+    hit = _cache.get(key)
+    if hit and time.monotonic() - hit[0] < CACHE_S:
+        return hit[1]
+    value = make()
+    if keep(value):
+        _cache[key] = (time.monotonic(), value)
+    return value
+
+
+def _ok(result) -> bool:
+    return isinstance(result, dict) and result.get("ok") is True
+
+
+WARNING_FIELDS = ("title", "event", "area_text", "severity", "starts_at", "expires_at", "mentions_rain",
+                  "mentions_flood", "covers_points", "language")
+
+
+def _warnings(result) -> tuple[list, str | None]:
+    if not _ok(result):
+        return [], (result or {}).get("error", "warnings unavailable")
+    return [{k: w.get(k) for k in WARNING_FIELDS} for w in result["data"]["warnings"]], None
+
+
+@app.get("/api/overview")
+def overview():
+    """Real numbers for the Dashboard and the Live map: the trips the agent has checked (newest run of
+    each trip), the official warnings in force now, and the latest activity. No emails or names."""
+    newest: dict[str, dict] = {}
+    for run in db.latest_runs():
+        newest.setdefault(run["trip_id"], run)
+    trips = []
+    for run in newest.values():
+        trip = run.get("trip") or {}
+        places = (run.get("map") or {}).get("places", {}).get("features", [])
+        dest = next((f["geometry"]["coordinates"] for f in places if f.get("properties", {}).get("role") == "destination"), None)
+        trips.append({
+            "run_id": run["run_id"], "goal": trip.get("goal"), "destination": trip.get("destination"),
+            "departure": trip.get("departure"), "group_size": trip.get("group_size"), "group_type": trip.get("group_type"),
+            "status": run["status"], "level": (run.get("risk") or {}).get("level"), "created_at": run["created_at"],
+            "position": [dest[1], dest[0]] if dest else None,            # GeoJSON is [lon, lat]; pages want [lat, lon]
+        })
+    active = [t for t in trips if t["status"] in ACTIVE]
+    levels = [t["level"] for t in active if t["level"] is not None]
+    warnings, problem = _warnings(_cached("warnings:now", official_warnings, _ok))
+    activity = []
+    for e in db.recent_events(("risk", "approval", "action", "error"), 8):
+        if e["kind"] == "approval":                                     # its detail names who decided: keep it private
+            e = e | {"detail": e.get("option_id", "")}
+        activity.append({k: e.get(k) for k in ("run_id", "at", "kind", "title", "detail")})
+    return {
+        "counts": {"active_trips": len(active), "participants": sum(t["group_size"] or 0 for t in active),
+                   "highest_level": max(levels) if levels else None, "high_risk_trips": levels.count(3),
+                   "warnings_now": len(warnings)},
+        "trips": trips[:50],
+        "warnings": warnings,
+        "warnings_problem": problem,
+        "activity": activity,
+        "levels_over_time": [{"at": t["created_at"], "level": t["level"]}
+                             for t in sorted(trips, key=lambda t: t["created_at"]) if t["level"] is not None][-30:],
+    }
+
+
+@app.get("/api/weather")
+def weather(place: str | None = None, lat: float | None = None, lon: float | None = None):
+    """Real weather for the Weather page: now and the next 7 days (Open-Meteo), plus the official warnings
+    in force there now (JMD). Give a place name, or lat and lon."""
+    if lat is None or lon is None:
+        if not place or len(place) > 100:
+            raise HTTPException(422, "give a place, or lat and lon")
+        if place in CITIES:
+            lat, lon = CITIES[place]
+        else:
+            found = _cached(f"geocode:{place}", lambda: geocode(place), _ok)
+            if not _ok(found):
+                raise HTTPException(404, found.get("error", "place not found"))
+            lat, lon = found["data"]["lat"], found["data"]["lon"]
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise HTTPException(422, "impossible coordinate")
+    spot = f"{round(lat, 3)},{round(lon, 3)}"
+    now = _cached(f"weather:{spot}", lambda: weather_now(lat, lon), _ok)
+    if not _ok(now):
+        raise HTTPException(502, f"weather unavailable: {now.get('error')}")
+    warnings, problem = _warnings(_cached(f"warnings:{spot}", lambda: official_warnings(points=[(lat, lon)]), _ok))
+    return {"place": place, "lat": lat, "lon": lon, "source": now["source"], "fetched_at": now["fetched_at"],
+            **now["data"], "warnings": warnings, "warnings_problem": problem}

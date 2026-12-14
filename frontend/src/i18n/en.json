@@ -64,8 +64,8 @@
 "moderateFloodRisk": "Moderate Flood Risk",
 "riskIncreased": "Risk level increased to moderate.",
 "thirtyFiveMinutesAgo": "35 minutes ago",
-"safeRouteConfirmed": "Safe Route Confirmed",
-"routeCurrentlySafe": "A recommended route is currently safe.",
+"safeRouteConfirmed": "Route decision approved",
+"routeCurrentlySafe": "A route was approved after a risk check.",
 "oneHourAgo": "1 hour ago",
 "riskOverview": "Risk Overview",
 "riskDistribution": "Current distribution of monitored areas",
@@ -168,12 +168,12 @@
   "all": "All",
   "high": "High",
   "medium": "Medium",
-  "safe": "Safe"
+  "safe": "Low"
 },
 "risk": {
   "high": "High",
   "medium": "Medium",
-  "safe": "Safe"
+  "safe": "Low"
 },
 "routes": {
   "1": "Amman to Petra",
@@ -211,8 +211,8 @@
 "ongoingTrip": "Ongoing Trip",
 "completedTrip": "Completed Trip",
 "cancelledTrip": "Cancelled Trip",
-"safeRoute": "Safe Route",
-"unsafeRoute": "Unsafe Route",
+"safeRoute": "Low-risk route",
+"unsafeRoute": "High-risk route",
 "routeWarning": "Route Warning",
 "noActiveTrips": "No Active Trips",
 "tripNotFound": "Trip Not Found",

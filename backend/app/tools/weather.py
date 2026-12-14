@@ -179,3 +179,41 @@ def elevation(points) -> dict:
     if not heights or len(heights) != len(points):
         raise ToolError("the service returned a different number of heights than points")
     return {"elevations_m": [round(h, 1) for h in heights]}
+
+
+# ---------------------------------------------------------------------------
+# Weather now: the conditions and the week ahead for one place (the Weather page and the Dashboard card).
+
+WEATHER_DAYS = 7
+
+
+@tool("open-meteo forecast")
+def weather_now(lat: float, lon: float, days: int = WEATHER_DAYS) -> dict:
+    """Current temperature, humidity, wind and conditions, plus each day's rain and temperatures."""
+    _check_points([(lat, lon)])
+    if not 1 <= days <= MAX_DAYS_AHEAD:
+        raise ToolError(f"days must be between 1 and {MAX_DAYS_AHEAD}")
+    payload = http_json("GET", FORECAST_URL, params={
+        "latitude": lat, "longitude": lon, "timezone": "Asia/Amman", "forecast_days": days,
+        "current": "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,precipitation",
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum",
+    })
+    now, daily = payload.get("current") or {}, payload.get("daily") or {}
+    if "temperature_2m" not in now or not daily.get("time"):
+        raise ToolError("the forecast answer had no current conditions")
+    return {
+        "current": {
+            "time": now.get("time"),
+            "temperature_c": now.get("temperature_2m"),
+            "feels_like_c": now.get("apparent_temperature"),
+            "humidity_percent": now.get("relative_humidity_2m"),
+            "wind_kmh": now.get("wind_speed_10m"),
+            "rain_mm": now.get("precipitation"),
+            "weather_code": now.get("weather_code"),     # WMO code: 0 clear ... 61-65 rain ... 95-99 thunderstorm
+        },
+        "daily": [
+            {"date": d, "weather_code": code, "max_c": hi, "min_c": lo, "rain_mm": rain}
+            for d, code, hi, lo, rain in zip(daily["time"], daily.get("weather_code", []), daily.get("temperature_2m_max", []),
+                                             daily.get("temperature_2m_min", []), daily.get("precipitation_sum", []))
+        ],
+    }

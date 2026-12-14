@@ -125,3 +125,62 @@ def test_too_many_new_trips_are_slowed_down(api, monkeypatch):
     client, _ = api
     monkeypatch.setattr(main, "MAX_NEW_TRIPS_PER_HOUR", 2)
     assert [client.post("/api/trips", json=TRIP).status_code for _ in range(3)] == [200, 200, 429]
+
+
+# --- overview pages (real data; the outside services are pretend here) -----------------------------
+
+WARNING = {"title": "TEST امطار غزيرة", "event": "rain", "area_text": "TEST", "severity": "Moderate",
+           "starts_at": "2026-12-14T09:00+03:00", "expires_at": "2026-12-15T09:00+03:00",
+           "mentions_rain": True, "mentions_flood": False, "covers_points": True, "language": "ar",
+           "text": "long text", "cap_url": "https://example.test/x.xml"}
+
+
+@pytest.fixture
+def services(monkeypatch):
+    main._cache.clear()
+    calls = []
+    monkeypatch.setattr(main, "official_warnings", lambda **kw: calls.append(("warnings", kw)) or
+                        {"ok": True, "source": "test", "fetched_at": "x", "data": {"warnings": [WARNING]}})
+    monkeypatch.setattr(main, "weather_now", lambda lat, lon: calls.append(("weather", lat, lon)) or
+                        {"ok": True, "source": "open-meteo forecast", "fetched_at": "x",
+                         "data": {"current": {"temperature_c": 14.2}, "daily": [{"date": "2026-12-14", "rain_mm": 3.1}]}})
+    monkeypatch.setattr(main, "geocode", lambda place: {"ok": True, "data": {"lat": 31.44, "lon": 35.70}} if place == "Wadi Mujib"
+                        else {"ok": False, "error": f"no place called '{place}'"})
+    return calls
+
+
+def test_overview_counts_real_trips_and_keeps_emails_out(api, services):
+    client, _ = api
+    run_id = new_run(client)
+    client.post(f"/api/runs/{run_id}/decision", json={"option_id": "change_route", "route_id": "r2"})
+    o = client.get("/api/overview").json()
+    assert o["counts"] == {"active_trips": 1, "participants": 18, "highest_level": 2, "high_risk_trips": 0, "warnings_now": 1}
+    [trip] = o["trips"]
+    assert trip["run_id"] == run_id and trip["status"] == "scheduled" and trip["level"] == 2
+    assert "@" not in str(o)                                            # no email anywhere on public pages
+    assert "text" not in o["warnings"][0] and o["levels_over_time"][0]["level"] == 2
+    assert {a["kind"] for a in o["activity"]} >= {"approval", "action"}
+
+
+def test_cancelled_trips_are_not_active(api, services):
+    client, _ = api
+    client.post(f"/api/runs/{new_run(client)}/decision", json={"option_id": "cancel"})
+    assert client.get("/api/overview").json()["counts"]["active_trips"] == 0
+
+
+def test_weather_for_a_city_a_wadi_and_a_point(api, services):
+    client, _ = api
+    w = client.get("/api/weather", params={"place": "Amman"}).json()
+    assert w["current"]["temperature_c"] == 14.2 and w["daily"][0]["rain_mm"] == 3.1 and w["warnings"][0]["covers_points"]
+    assert ("weather", 31.9539, 35.9106) in services                    # a known city needs no lookup
+    assert client.get("/api/weather", params={"place": "Wadi Mujib"}).json()["lat"] == 31.44
+    assert client.get("/api/weather", params={"lat": 31.5, "lon": 35.6}).status_code == 200
+    assert client.get("/api/weather", params={"place": "Nowhere"}).status_code == 404
+    assert client.get("/api/weather").status_code == 422
+
+
+def test_weather_answers_are_reused_for_ten_minutes(api, services):
+    client, _ = api
+    client.get("/api/weather", params={"place": "Amman"})
+    client.get("/api/weather", params={"place": "Amman"})
+    assert [c for c in services if c[0] == "weather"] == [("weather", 31.9539, 35.9106)]   # asked once

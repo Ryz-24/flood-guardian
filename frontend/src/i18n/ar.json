@@ -77,8 +77,8 @@
 "moderateFloodRisk": "خطر فيضان متوسط",
 "riskIncreased": "ارتفع مستوى الخطر إلى متوسط.",
 "thirtyFiveMinutesAgo": "قبل 35 دقيقة",
-"safeRouteConfirmed": "تم تأكيد سلامة الطريق",
-"routeCurrentlySafe": "أحد المسارات الموصى بها آمن حالياً.",
+"safeRouteConfirmed": "تم اعتماد قرار المسار",
+"routeCurrentlySafe": "تم اعتماد مسار بعد فحص الخطر.",
 "oneHourAgo": "قبل ساعة",
 "riskOverview": "نظرة عامة على المخاطر",
 "riskDistribution": "التوزيع الحالي لمستويات الخطر في المناطق المراقبة",
@@ -168,12 +168,12 @@
   "all": "الكل",
   "high": "مرتفع",
   "medium": "متوسط",
-  "safe": "آمن"
+  "safe": "منخفض"
 },
 "risk": {
   "high": "مرتفع",
   "medium": "متوسط",
-  "safe": "آمن"
+  "safe": "منخفض"
 },
 "routes": {
   "1": "من عمّان إلى البتراء",
@@ -214,8 +214,8 @@
 "ongoingTrip": "رحلة جارية",
 "completedTrip": "رحلة مكتملة",
 "cancelledTrip": "رحلة ملغاة",
-"safeRoute": "مسار آمن",
-"unsafeRoute": "مسار غير آمن",
+"safeRoute": "مسار منخفض الخطر",
+"unsafeRoute": "مسار مرتفع الخطر",
 "routeWarning": "تحذير بشأن المسار",
 "noActiveTrips": "لا توجد رحلات نشطة",
 "tripNotFound": "لم يتم العثور على الرحلة",
