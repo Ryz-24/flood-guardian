@@ -231,3 +231,12 @@ def test_place_search_for_the_form_map(api, monkeypatch):
     assert client.get("/api/place", params={"q": "Wadi Mujib"}).json() == {"name": "TEST Wadi Mujib", "lat": 31.4, "lon": 35.6}
     assert client.get("/api/place", params={"q": "Nowhere"}).status_code == 404
     assert client.get("/api/place", params={"q": " "}).status_code == 422
+
+
+def test_the_saved_evidence_is_not_sent_to_the_page(api):
+    client, _ = api
+    run_id = new_run(client)
+    run = db.get_run(run_id)
+    db.save_run({k: v for k, v in run.items() if k not in ("events", "trip_id", "kind")} | {"evidence": {"TEST": 1}},
+                run["trip_id"], run["kind"])
+    assert "evidence" not in client.get(f"/api/runs/{run_id}").json()

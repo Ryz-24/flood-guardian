@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -179,9 +180,12 @@ def runs_with_status(status: str) -> list[dict[str, Any]]:
 
 # --- events (contract: db.add_event) ----------------------------------------------
 
+_event_lock = threading.Lock()     # the agent asks several sources at once: one timeline line at a time
+
+
 def add_event(run_id: str, event: dict[str, Any]) -> dict[str, Any]:
     """Append one event to a run's log; `seq` and `at` are filled in if missing. Returns the saved event."""
-    with connect().begin() as db:
+    with _event_lock, connect().begin() as db:
         last = db.execute(select(func.max(events.c.seq)).where(events.c.run_id == run_id)).scalar()
         saved = {"at": now_iso()} | event | {"seq": (last or 0) + 1}
         db.execute(insert(events).values(run_id=run_id, seq=saved["seq"], body=_dump(saved)))

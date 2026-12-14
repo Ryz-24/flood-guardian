@@ -9,7 +9,7 @@ import { getRun, sendDecision, briefingUrl, toDeparture, WORKING, WATCHED, LEVEL
 import RunMap from "../components/RunMap";
 import MonitorPanel from "../components/MonitorPanel";
 import { useTranslation } from "react-i18next";
-import { useRunText, useLocalized } from "./runTexts";
+import { useRunText, useLocalized, useEventTitle } from "./runTexts";
 import "./RunPage.css";
 
 function LevelBadge({ level }) {
@@ -31,13 +31,14 @@ function formatNumber(key, value) {
 function Timeline({ events }) {
   const t = useRunText();
   const pick = useLocalized();
+  const title = useEventTitle();
   return (
     <ol className="run-timeline">
       {events.map((e) => (
         <li key={e.seq} className={`event event-${e.kind} ${e.ok === false ? "event-failed" : ""}`}>
           <span className="event-time">{e.at?.slice(11, 19)}</span>
           <div>
-            <strong>{e.title}</strong>
+            <strong>{title(e.title)}</strong>
             {e.ms != null && <span className="event-ms">{(e.ms / 1000).toFixed(1)} s</span>}
             <p>{pick(e, "detail")}</p>
             {e.source && <span className="event-source">{e.source}</span>}
@@ -169,6 +170,7 @@ function RunPage() {
         const pdfPending = fresh.decision && !NO_PDF.includes(fresh.decision.option_id) && !fresh.briefing_pdf && fresh.status !== "error";
         if (WORKING.includes(fresh.status) || pdfPending) timer = setTimeout(load, 2000);
         else if (WATCHED.includes(fresh.status)) timer = setTimeout(load, 5000);   // monitoring: every 5 s
+        else if (fresh.status === "awaiting_approval" && fresh.auto_retry?.active) timer = setTimeout(load, 5000);  // AI retry
       } catch (err) {
         if (stopped) return;
         setError(err instanceof ApiError && err.status === 404 ? "notFound" : "network");
@@ -217,6 +219,13 @@ function RunPage() {
           {risk ? (
             <>
               <LevelBadge level={risk.level} />
+              {run.status === "awaiting_approval" && run.auto_retry?.active && (
+                <p className="run-retrying">
+                  <Loader2 size={15} className="spin" />{" "}
+                  {t("autoRetry", { n: run.auto_retry.tries + 1, max: run.auto_retry.max,
+                    at: run.auto_retry.next_at?.slice(11, 16) })}
+                </p>
+              )}
               <h4>{t("reasons")}</h4>
               <ul>{(pick(risk, "reasons") || []).map((r, i) => <li key={i}>{r}</li>)}</ul>
               {Object.keys(risk.numbers || {}).length > 0 && (

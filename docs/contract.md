@@ -140,10 +140,13 @@ Try every route in the browser: run `uvicorn app.main:app --reload` in `backend/
 | `GET /api/runs/{id}/briefing.pdf` | — | the PDF (404 until a decision is made) | ✅ |
 | `GET /api/place?q=` | — | `{name, lat, lon}` of a typed place (for the form's map; 404 if not found) | ✅ |
 | `GET /api/log` | — | every run: `run_id`, `trip_id`, `kind`, `status`, `created_at`, `risk_level`, `goal`, `departure`, `decision`, `decided_by` (masked, e.g. `l****r@example.com`), `decided_at` | ✅ |
-| `POST /api/runs/{id}/location` | `lat`, `lon`, `source` (`gps` or `manual`) | `{ok}`; a check runs at once with it | ✅ |
-| `POST /api/runs/{id}/test-warning` | `text` (3–300 letters) | `{ok}`; labelled **TEST INPUT** everywhere it shows (timeline, page, email subject and text) | ✅ |
+| `POST /api/runs/{id}/location` | `lat`, `lon`, `source` (`gps` or `manual`) | `{ok, checked_now}`; the first location, or one 500 m or more from the last, is checked at once; otherwise the next regular check uses it | ✅ |
+| `POST /api/runs/{id}/test-warning` | `text` (3–300 letters) | `{ok}`; labelled **TEST INPUT** everywhere it shows (timeline, page, email subject and text). **Only for runs watched with the demo clock** (403 otherwise); the page shows the box only then | ✅ |
 | `POST /api/runs/{id}/precheck` | `choice`: `go`, `delay` or `cancel` | `{ok, then, message, message_en}` (the pre-departure answer from the page) | ✅ |
 | `POST /api/runs/{id}/alerts/{n}/ack` | — | `{ok}` ("received" from the page) | ✅ |
+| `POST /api/runs/{id}/keep-watching` | — | `{ok, …}`: "we are still here", only after monitoring stopped by itself (`time_limit` or `location`): 3 more hours | ✅ |
+| `POST /api/runs/{id}/end-trip` | — | `{ok, message, message_en}`: "the trip is over and we left the wadi area"; status → `done`, checks and alerts stop (`monitor.ended {at, via}`) | ✅ |
+| `GET /end/{token}` · `POST` the same | — | the same button inside alert emails (GET shows a button, POST records it) | ✅ |
 | `GET /ack/{token}` · `POST /ack/{token}` | — | the "received" page from an alert email; GET only shows a button, POST records it | ✅ |
 | `GET /precheck/{token}/{go,delay,cancel}` · `POST` the same | — | the pre-departure email buttons; GET only shows a button, POST records it | ✅ |
 
@@ -172,17 +175,34 @@ sent to the AI), `departure` (without it: level 0),
 counted in the first check; if one could not be counted, it is not offered). The option then has `routes`:
 `[{id, crossings, duration_min, distance_km}]`, and `route_id` must be one of them. Its text gives the counts and
 says it lowers the road's risk only, not the destination's.
-**Level 0 has a `risk.cause`:** `ai_busy` (Google's AI busy after 3 tries, 8 s and 20 s apart; optional
-`GEMINI_FALLBACK_MODEL` for the last try), `ai_failed`, `missing_sources` (a critical source failed; the AI is not
+**Level 0 has a `risk.cause`:** `ai_busy` (every model busy: see **AI calls** below), `ai_failed`, `missing_sources` (a critical source failed; the AI is not
 asked), `ai_unsure` (the AI saw everything and could not judge) → option `retry`; `no_place` (the destination was
 not found), `missing_details` → option `complete_information`. `proposal.message` explains the cause.
 After the decision: `go` / `change_route` → `scheduled`; `cancel` / `delay` → `done` (a delay continues in the new run);
 `retry` → `done` at once, no PDF or email, and a new run of the **same trip** (`next_run_id`, also saved in the run);
 `complete_information` → `done`, no PDF or email (the page links back to the form).
 
+**AI calls** (`agent/gemini.py`): short thinking (`thinkingLevel: low`), at most 20 s per try, tried in order on
+`GEMINI_MODEL` then each of `GEMINI_FALLBACK_MODELS` (comma-separated; one model alone is tried twice, 4 s apart),
+about 45 s in all. `python scripts/try_gemini.py` shows which models answer from our key right now.
+**Automatic retry:** when the cause is `ai_busy` or `ai_failed`, the run keeps the tools' answers (`evidence`, never
+sent by the API) and gets `auto_retry {active, tries, max: 5, every_min: 2, next_at}`. The monitor thread asks the AI
+again when due (tools are not run again). An answer replaces `risk` and `proposal` (the run keeps waiting for the
+leader); after 5 busy tries `active` becomes false and the leader uses `retry`. The page asks every 5 s meanwhile.
+**Sources at the same time:** after the places are found, the roads (+ their wadi crossings), the wadi at the
+destination, the basin + rain, the warnings and the high ground are asked in parallel; at most 2 Overpass requests at once.
+
 **Statuses**, in order: `understanding` → `planning` → `running_tools` → `awaiting_approval` → `acting` → `scheduled` → `monitoring` → `done`. Any step can end in `error`.
 **Polling:** ask `GET /api/runs/{id}` every 2 s while the status is `understanding`, `planning`, `running_tools` or `acting`,
 and every 5 s while it is `scheduled` or `monitoring`.
+
+**No trip length needed.** The agent finds the roads first; `run.window` = `{start, arrival, end, drive_min, end_rule}`:
+arrival = departure + the fastest road's driving time (= departure without a start point), end = arrival + 5 h
+(or departure + `duration_h` if a caller gives one). The rain and warnings are assessed for start → end, and the AI
+is told `expected_arrival` and `assessed_until`. Monitoring ends at the first of: the leader's "trip over"
+(`ended.via` = `page`/`email`); the shared location reached the destination (≤ 1 km, noted as `reached_at`) and later
+is ≥ 3 km away (`location`); the window end (`time_limit`). The last two email the leader, and
+`keep-watching` restarts monitoring with `end_override` = 3 h later.
 
 **Monitoring** (`backend/app/agent/monitor.py`, started with the server; `MONITOR=0` in `.env` turns it off).
 In trip time: a first check when the run becomes `scheduled` (the baseline) → one check a day →

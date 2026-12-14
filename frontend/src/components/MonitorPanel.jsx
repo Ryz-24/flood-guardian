@@ -4,7 +4,7 @@
 // TEST INPUT warning used in the demo.
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, BellRing, CheckCircle2, Clock, Loader2, MapPin, FlaskConical } from "lucide-react";
-import { ackAlert, answerPrecheck, sendLocation, sendTestWarning, ApiError, WATCHED } from "../api";
+import { ackAlert, answerPrecheck, endTrip, keepWatching, sendLocation, sendTestWarning, ApiError, WATCHED } from "../api";
 import { useRunText, useLocalized } from "../pages/runTexts";
 
 // The trip's clock, as the server counts it (sped up by the demo clock).
@@ -67,13 +67,12 @@ function MonitorPanel({ run, onChange, lang }) {
   const now = useNow(1000);
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
-  const [lat, setLat] = useState("");
-  const [lon, setLon] = useState("");
   const [testText, setTestText] = useState("");
   const [sharing, setSharing] = useState(() => {
     try { return localStorage.getItem(`share-location:${run.run_id}`) === "1"; } catch { return false; }
   });
   const [shareProblem, setShareProblem] = useState("");
+  const [confirmEnd, setConfirmEnd] = useState(false);
 
   const mon = run.monitor;
   const watched = WATCHED.includes(run.status);
@@ -117,6 +116,7 @@ function MonitorPanel({ run, onChange, lang }) {
   }
 
   const clock = tripTime(mon.clock, now);
+  const demoClock = mon.clock?.speed > 1;      // only then is the trip's clock different from the real one
   const pre = mon.precheck || {};
   const checks = [...(mon.checks || [])].reverse();
 
@@ -127,20 +127,46 @@ function MonitorPanel({ run, onChange, lang }) {
         {mon.clock?.speed > 1 && <span className="run-demo">{t("mon_demo", { n: mon.clock.speed })}</span>}
       </div>
       {watched && clock && <p className="muted"><Clock size={14} /> {t("mon_tripClock")}: {show(clock, lang)}</p>}
+      {watched && run.window?.arrival && (
+        <p className="muted">{t("mon_window", { arrival: show(new Date(run.window.arrival), lang),
+          end: show(new Date(mon.end_override || run.window.end), lang) })}</p>
+      )}
 
-      <h4>{t("mon_precheck")}</h4>
-      {pre.skipped ? <p className="muted">{t("mon_precheckSkipped")}</p>
-        : !pre.sent_at ? <p className="muted">{t("mon_precheckLater")}</p>
-        : pre.answer ? <p><CheckCircle2 size={15} /> {t(`mon_answer_${pre.answer}`)}</p>
-        : (
-          <div className="run-monitor-actions">
-            <span>{t("mon_precheckAsk")}</span>
-            {["go", "delay", "cancel"].map((c) => (
-              <button key={c} type="button" className={`btn-${c}`} disabled={!!busy}
-                onClick={() => act(c, () => answerPrecheck(run.run_id, c))}>{t(`mon_choice_${c}`)}</button>
-            ))}
-          </div>
-        )}
+      {watched && (
+        <div className="run-monitor-actions run-end">
+          {!confirmEnd ? (
+            <button type="button" className="btn-go" disabled={!!busy} onClick={() => setConfirmEnd(true)}>{t("mon_end")}</button>
+          ) : (
+            <>
+              <span>{t("mon_endSure")}</span>
+              <button type="button" className="btn-go" disabled={!!busy}
+                onClick={() => act("end", () => endTrip(run.run_id))}>{t("mon_endYes")}</button>
+              <button type="button" disabled={!!busy} onClick={() => setConfirmEnd(false)}>{t("mon_endNo")}</button>
+            </>
+          )}
+        </div>
+      )}
+      {mon.ended && <p><CheckCircle2 size={15} /> {t(`mon_ended_${mon.ended.via}`, { at: show(new Date(mon.ended.at), lang) })}</p>}
+      {/* It stopped by itself (time limit, or the location shows they left): "we are still here" restarts it. */}
+      {run.status === "done" && ["time_limit", "location"].includes(mon.ended?.via) && (
+        <div className="run-monitor-actions">
+          <button type="button" disabled={!!busy} onClick={() => act("keep", () => keepWatching(run.run_id))}>
+            {t("mon_keepWatching")}
+          </button>
+        </div>
+      )}
+
+      {/* The pre-departure check shows only when the leader has to answer it (or has answered). */}
+      {pre.sent_at && !pre.answer && watched && (
+        <div className="run-monitor-actions">
+          <span>{t("mon_precheckAsk")}</span>
+          {["go", "delay", "cancel"].map((c) => (
+            <button key={c} type="button" className={`btn-${c}`} disabled={!!busy}
+              onClick={() => act(c, () => answerPrecheck(run.run_id, c))}>{t(`mon_choice_${c}`)}</button>
+          ))}
+        </div>
+      )}
+      {pre.answer && <p><CheckCircle2 size={15} /> {t(`mon_answer_${pre.answer}`)}</p>}
 
       {(mon.alerts || []).length > 0 && <h4>{t("mon_alerts")}</h4>}
       {[...(mon.alerts || [])].reverse().map((a) => (
@@ -166,13 +192,24 @@ function MonitorPanel({ run, onChange, lang }) {
       <h4>{t("mon_checks")}</h4>
       {!checks.length && <p className="muted">{t("loading")}</p>}
       <table className="run-checks">
+        <thead>
+          <tr>
+            <th>{t("mon_col_time")}</th>
+            {demoClock && <th>{t("mon_col_tripTime")}</th>}
+            <th>{t("mon_col_check")}</th>
+            <th>{t("mon_col_rain")}</th>
+            <th>{t("mon_col_warnings")}</th>
+            <th>{t("mon_col_result")}</th>
+          </tr>
+        </thead>
         <tbody>
           {checks.slice(0, 6).map((c, i) => (
             <tr key={i}>
-              <td>{show(new Date(c.trip_time), lang)}</td>
+              <td>{show(new Date(c.at), lang)}</td>
+              {demoClock && <td>{show(new Date(c.trip_time), lang)}</td>}
               <td>{t(`mon_reason_${c.reason}`)}</td>
               <td>{c.max_3h_mm != null ? t("live_mm", { n: c.max_3h_mm }) : "—"}</td>
-              <td>{t("mon_warnings", { n: c.warnings_here })}</td>
+              <td>{c.warnings_here}</td>
               <td className={c.worse ? "worse" : c.problems?.length ? "failed" : ""}>
                 {c.worse ? t("mon_worse") : c.problems?.length ? t("mon_failed") : t("mon_same")}
               </td>
@@ -193,14 +230,9 @@ function MonitorPanel({ run, onChange, lang }) {
           {mon.location && <p className="muted">{t("mon_lastLocation", { lat: mon.location.lat, lon: mon.location.lon, s: t(`mon_src_${mon.location.source}`) })}</p>}
           <div className="run-monitor-actions">
             <button type="button" disabled={!!busy} onClick={gps}>{busy === "gps" ? t("sending") : t("mon_gps")}</button>
-            <input type="number" step="any" placeholder={t("mon_lat")} value={lat} onChange={(e) => setLat(e.target.value)} />
-            <input type="number" step="any" placeholder={t("mon_lon")} value={lon} onChange={(e) => setLon(e.target.value)} />
-            <button type="button" disabled={!!busy || lat === "" || lon === ""}
-              onClick={() => act("manual", () => sendLocation(run.run_id, { lat: Number(lat), lon: Number(lon), source: "manual" }))}>
-              {t("mon_sendManual")}
-            </button>
           </div>
 
+          {demoClock && <>
           <h4><FlaskConical size={15} /> {t("mon_test")}</h4>
           <p className="muted">{t("mon_testHelp")}</p>
           <div className="run-monitor-actions">
@@ -211,6 +243,7 @@ function MonitorPanel({ run, onChange, lang }) {
               {t("mon_testSend")}
             </button>
           </div>
+          </>}
         </>
       )}
       {problem && <p className="run-problem"><AlertTriangle size={16} /> {problem}</p>}

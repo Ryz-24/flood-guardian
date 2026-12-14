@@ -1,5 +1,5 @@
 /* [wiring] New file: styles of the run page, using the same colours as the other pages. */
-.run-page { min-height: 100vh; padding: 28px; background: #080f1e; color: #e2e8f0; display: flex; flex-direction: column; gap: 18px; }
+.run-page { text-align: start; min-height: 100vh; padding: 28px; background: #080f1e; color: #e2e8f0; display: flex; flex-direction: column; gap: 18px; }
 .run-page .panel { background: #101c30; border: 1px solid #1e2b42; border-radius: 12px; padding: 18px 20px; }
 .run-page h1 { margin: 0 0 4px; color: #f8fafc; }
 .run-page h3 { margin: 0 0 12px; color: #f8fafc; }
@@ -75,3 +75,8 @@
 .run-share { display: flex; gap: 8px; align-items: center; cursor: pointer; }
 .run-share input { width: auto; }
 .run-monitor p.small { font-size: 13px; }
+.run-end { padding: 10px 0 4px; }
+.run-retrying { display: flex; align-items: center; gap: 6px; color: #fcd34d; font-size: 14px; margin: 8px 0; }
+.run-checks th { text-align: start; font-size: 12px; font-weight: 600; color: #8493a9; padding: 4px; border-bottom: 1px solid #26354b; }
+/* Arabic: everything from the right (the app's #root forces text-align: left) */
+.run-page td, .run-page th { text-align: start; }

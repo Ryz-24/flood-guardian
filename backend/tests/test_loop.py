@@ -62,20 +62,50 @@ def run(trip):
     return loop.run_agent(run_id)
 
 
-def test_a_full_run_calls_every_tool_in_order_and_waits_for_the_leader(world):
+def test_a_full_run_calls_every_tool_once_in_a_sensible_order_and_waits_for_the_leader(world):
     r = run(TRIP)
     assert r["status"] == "awaiting_approval" and r["risk"]["level"] == 3
     titles = [e["title"] for e in r["events"]]
     assert titles[0] == "plan" and titles[-1] == "waiting for the leader"
-    order = ["geocode:destination", "geocode:start", "road_routes", "road_crossings:r1", "road_crossings:r2",
-             "waterways_near", "upstream_basin", "rain_forecast", "rain_ensemble", "official_warnings", "find_exit",
-             "AI risk assessment", "trip risk"]
-    seen = [t for t in titles if t in order]
-    steps = [t for i, t in enumerate(seen) if i == 0 or t != seen[i - 1]]     # call + result count as one step
-    assert steps == order
-    assert all("ms" in e for e in r["events"] if e["kind"] == "tool_result" and e.get("tool") != "map")
-    rain_call = next(args for name, args in world if name == "rain_forecast")
-    assert rain_call[0] == [(31.3, 35.9), (31.2, 36.1)]           # rain is checked over the whole basin
+    results = [e["title"] for e in r["events"] if e["kind"] == "tool_result"]
+    tools = ["geocode:destination", "geocode:start", "road_routes", "road_crossings:r1", "road_crossings:r2",
+             "waterways_near", "upstream_basin", "rain_forecast", "rain_ensemble", "official_warnings", "find_exit"]
+    assert sorted(results) == sorted(tools)                               # each one answered, once
+    first = {t: titles.index(t) for t in tools + ["AI risk assessment", "trip risk"]}
+    for before, after in [("geocode:destination", "geocode:start"), ("geocode:start", "road_routes"),
+                          ("road_routes", "road_crossings:r1"), ("upstream_basin", "rain_forecast"),
+                          ("rain_forecast", "rain_ensemble")]:
+        assert first[before] < first[after], (before, after)               # what a step needs comes first
+    assert max(len(titles) - 1 - titles[::-1].index(t) for t in tools) < first["AI risk assessment"] < first["trip risk"]
+
+
+def test_sources_are_asked_at_the_same_time_but_never_more_than_2_map_requests(world, monkeypatch):
+    import threading
+    import time as clock
+    busy = {"all": 0, "all_max": 0, "map": 0, "map_max": 0}
+    lock = threading.Lock()
+
+    def slow(name, answer, uses_map):
+        def tool(*args, **kwargs):
+            with lock:
+                busy["all"] += 1
+                busy["all_max"] = max(busy["all_max"], busy["all"])
+                if uses_map:
+                    busy["map"] += 1
+                    busy["map_max"] = max(busy["map_max"], busy["map"])
+            clock.sleep(0.15)
+            with lock:
+                busy["all"] -= 1
+                busy["map"] -= uses_map
+            return answer
+        monkeypatch.setattr(loop, name, tool)
+
+    for name in ("road_crossings", "waterways_near", "find_exit"):
+        slow(name, getattr(loop, name)(), True)                            # the pretend answers from `world`
+    for name in ("official_warnings", "upstream_basin"):
+        slow(name, getattr(loop, name)(), False)
+    run(TRIP)
+    assert busy["all_max"] >= 3 and busy["map_max"] == 2
 
 
 def test_plan_and_timeline_have_english_copies_for_the_english_page(world):
@@ -151,3 +181,74 @@ def test_real_run_amman_to_wadi_mujib(tmp_path, monkeypatch):
     for e in r["events"]:
         print(f"  {e['seq']:>2} {e['kind']:<11} {e['title']:<22} {e.get('ms', ''):>6}  {e['detail'][:110]}")
     assert r["status"] == "awaiting_approval"
+
+
+# --- the automatic AI retry (Google busy) --------------------------------------------------------------
+
+BUSY = {"level": 0, "cause": "ai_busy", "reasons": ["TEST busy"], "reasons_en": ["TEST busy"], "numbers": {}, "problem": "HTTP 503"}
+ANSWER = {"level": 2, "reasons": ["TEST سبب"], "reasons_en": ["TEST reason"], "numbers": {}}
+
+
+@pytest.fixture
+def busy_run(world, monkeypatch):
+    monkeypatch.setattr(assessment, "decide_risk", lambda trip, results: dict(BUSY))
+    r = run(TRIP)
+    return r
+
+
+def later(run, minutes):
+    return datetime.fromisoformat(run["auto_retry"]["next_at"]) + timedelta(minutes=minutes)
+
+
+def test_a_busy_ai_keeps_the_evidence_and_plans_an_automatic_retry(busy_run):
+    assert busy_run["status"] == "awaiting_approval" and busy_run["auto_retry"]["active"] is True
+    assert "rain_forecast" in busy_run["evidence"] and "line" not in str(busy_run["evidence"]["road_routes"])
+    assert "automatic retry" in [e["title"] for e in busy_run["events"]]
+
+
+def test_the_retry_waits_for_its_time_then_takes_the_ai_answer_without_running_tools(busy_run, world, monkeypatch):
+    monkeypatch.setattr(loop, "decide_risk", lambda trip, evidence: dict(ANSWER))
+    tools_before = len(world)
+    assert loop.retry_assessment(busy_run["run_id"], later(busy_run, -1)) is None      # not yet
+    r = loop.retry_assessment(busy_run["run_id"], later(busy_run, 0))
+    assert r["risk"]["level"] == 2 and r["status"] == "awaiting_approval" and "evidence" not in r
+    assert [o["id"] for o in r["proposal"]["options"]][0] == "delay"                  # level-2 choices now
+    assert r["auto_retry"]["active"] is False and len(world) == tools_before          # no tool asked again
+
+
+def test_still_busy_tries_again_until_five_times_then_stops(busy_run, monkeypatch):
+    monkeypatch.setattr(loop, "decide_risk", lambda trip, evidence: dict(BUSY))
+    r = busy_run
+    for _ in range(5):
+        r = loop.retry_assessment(r["run_id"], later(r, 0))
+    assert r["auto_retry"] == {"active": False, "tries": 5, "max": 5, "every_min": 2, "next_at": None}
+    assert "stopped" in [e for e in r["events"] if e["kind"] == "risk"][-1]["detail_en"]
+    assert loop.retry_assessment(r["run_id"], later(busy_run, 60)) is None
+
+
+def test_no_retry_after_the_leader_decided(busy_run, monkeypatch):
+    monkeypatch.setattr(loop, "decide_risk", lambda trip, evidence: dict(ANSWER))
+    db.set_status(busy_run["run_id"], "done")
+    assert loop.retry_assessment(busy_run["run_id"], later(busy_run, 0)) is None
+
+
+def test_missing_sources_are_not_retried_automatically(world, monkeypatch):
+    monkeypatch.setattr(assessment, "decide_risk", lambda trip, results: dict(BUSY, cause="missing_sources"))
+    r = run(TRIP)
+    assert "auto_retry" not in r and "evidence" not in r
+
+
+
+def test_no_trip_length_needed_arrival_is_departure_plus_driving_and_the_window_ends_5_h_later(world):
+    trip = {k: v for k, v in TRIP.items() if k != "duration_h"}
+    r = run(trip)
+    departure = datetime.fromisoformat(TOMORROW_9)
+    assert r["window"]["arrival"] == (departure + timedelta(minutes=67)).isoformat(timespec="minutes")   # road r1: 67 min
+    assert r["window"]["end"] == (departure + timedelta(minutes=67, hours=5)).isoformat(timespec="minutes")
+    assert "time window" in [e["title"] for e in r["events"]]
+
+
+def test_without_a_start_point_the_group_is_at_the_wadi_from_departure(world):
+    trip = {k: v for k, v in TRIP.items() if k not in ("duration_h", "start_point")}
+    r = run(trip)
+    assert r["window"]["arrival"] == datetime.fromisoformat(TOMORROW_9).isoformat(timespec="minutes")

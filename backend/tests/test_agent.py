@@ -98,7 +98,7 @@ def test_ask_json_sends_the_right_request_and_reads_the_answer(fake_gemini_http)
     assert gemini.ask_json("system", "user", {"type": "OBJECT"}) == {"level": 2, "reasons": ["سبب"]}
     url, call = fake_gemini_http["calls"][0]
     assert url.endswith("/models/test-model:generateContent")
-    assert call["headers"]["x-goog-api-key"] == "test-key" and call["timeout"] == 60
+    assert call["headers"]["x-goog-api-key"] == "test-key" and call["timeout"] == 20
     assert call["json"]["generationConfig"]["responseMimeType"] == "application/json"
 
 
@@ -107,7 +107,7 @@ def test_ask_json_sends_the_right_request_and_reads_the_answer(fake_gemini_http)
     ({"candidates": []}, "no answer"),
     ({"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": [{"text": "{"}]}}]}, "cut off"),
     ({"candidates": [{"content": {"parts": [{"text": "not json"}]}}]}, "JSON"),
-    (ToolError("HTTP 429"), "request failed"),
+    (ToolError("HTTP 429"), "busy"),
 ])
 def test_ask_json_problems_become_ai_errors(fake_gemini_http, answer, message):
     fake_gemini_http["answer"] = answer
@@ -118,19 +118,49 @@ def test_ask_json_problems_become_ai_errors(fake_gemini_http, answer, message):
 GOOD = {"candidates": [{"content": {"parts": [{"text": '{"level": 1}'}]}}]}
 
 
-def test_a_busy_ai_is_tried_again_after_a_pause(fake_gemini_http):
-    fake_gemini_http["answer"] = [ToolError("HTTP 503"), ToolError("HTTP 429"), GOOD]
+def test_one_model_is_tried_twice_with_a_short_pause(fake_gemini_http):
+    fake_gemini_http["answer"] = [ToolError("HTTP 503"), GOOD]
     assert gemini.ask_json("system", "user", {"type": "OBJECT"}) == {"level": 1}
-    assert fake_gemini_http["sleeps"] == [8, 20]
+    assert fake_gemini_http["sleeps"] == [4] and len(fake_gemini_http["calls"]) == 2
 
 
-def test_still_busy_after_three_tries_is_a_busy_error_and_the_last_try_can_use_a_second_model(fake_gemini_http):
-    fake_gemini_http["settings"]["GEMINI_FALLBACK_MODEL"] = "test-lite"
+def test_a_busy_model_hands_over_to_the_next_one_at_once(fake_gemini_http):
+    fake_gemini_http["settings"]["GEMINI_FALLBACK_MODELS"] = "test-b, test-c"
+    fake_gemini_http["answer"] = [ToolError("HTTP 503"), ToolError("timeout after 20 s"), GOOD]
+    assert gemini.ask_json("system", "user", {"type": "OBJECT"}) == {"level": 1}
+    assert [c[0].split("/models/")[1].split(":")[0] for c in fake_gemini_http["calls"]] == ["test-model", "test-b", "test-c"]
+    assert fake_gemini_http["sleeps"] == [] and all(c[1]["timeout"] <= 20 for c in fake_gemini_http["calls"])
+
+
+def test_all_busy_is_a_busy_error_that_names_every_model(fake_gemini_http):
+    fake_gemini_http["settings"]["GEMINI_FALLBACK_MODELS"] = "test-b"
     fake_gemini_http["answer"] = ToolError("HTTP 503")
     with pytest.raises(gemini.AIError) as e:
         gemini.ask_json("system", "user", {"type": "OBJECT"})
-    assert e.value.busy is True and len(fake_gemini_http["calls"]) == 3
-    assert fake_gemini_http["calls"][-1][0].endswith("/models/test-lite:generateContent")
+    assert e.value.busy is True and "test-model" in str(e.value) and "test-b" in str(e.value)
+
+
+def test_a_wrong_fallback_name_is_skipped(fake_gemini_http):
+    fake_gemini_http["settings"]["GEMINI_FALLBACK_MODELS"] = "no-such-model, test-c"
+    fake_gemini_http["answer"] = [ToolError("HTTP 503"), ToolError("HTTP 404: model not found"), GOOD]
+    assert gemini.ask_json("system", "user", {"type": "OBJECT"}) == {"level": 1}
+
+
+def test_the_ai_is_asked_to_think_briefly_and_a_model_without_that_setting_still_answers(fake_gemini_http):
+    fake_gemini_http["answer"] = [ToolError("HTTP 400: thinking level is not supported"), GOOD]
+    assert gemini.ask_json("system", "user", {"type": "OBJECT"}) == {"level": 1}
+    first, second = (c[1]["json"]["generationConfig"] for c in fake_gemini_http["calls"])
+    assert first["thinkingConfig"] == {"thinkingLevel": "low"} and "thinkingConfig" not in second
+
+
+def test_the_whole_try_stops_after_about_45_seconds(fake_gemini_http, monkeypatch):
+    clock = iter([0, 40, 40, 40])                                     # the first try took 40 s
+    monkeypatch.setattr(gemini.time, "monotonic", lambda: next(clock))
+    fake_gemini_http["settings"]["GEMINI_FALLBACK_MODELS"] = "test-b"
+    fake_gemini_http["answer"] = ToolError("timeout after 20 s")
+    with pytest.raises(gemini.AIError):
+        gemini.ask_json("system", "user", {"type": "OBJECT"})
+    assert len(fake_gemini_http["calls"]) == 1                        # 5 s left: no second try
 
 
 def test_a_wrong_request_is_not_tried_again(fake_gemini_http):

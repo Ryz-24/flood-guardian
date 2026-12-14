@@ -31,7 +31,9 @@ def briefing_for(run: dict[str, Any], decision: dict[str, Any]) -> dict[str, Any
     """The `briefing` dict of the contract (section 4), filled from a run and its decision."""
     trip, risk = run.get("trip", {}), run.get("risk", {})
     start = datetime.fromisoformat(trip["departure"]) if trip.get("departure") else None
-    end = start + timedelta(hours=float(trip.get("duration_h") or 6)) if start else None
+    window_end = (run.get("window") or {}).get("end")                 # arrival + 5 h, from the agent
+    end = datetime.fromisoformat(window_end) if window_end else \
+        (start + timedelta(hours=float(trip.get("duration_h") or 6)) if start else None)
     chosen = next((o for o in run.get("proposal", {}).get("options", []) if o["id"] == decision["option_id"]), {})
     exits = []
     for f in run.get("map", {}).get("exits", {}).get("features", []):

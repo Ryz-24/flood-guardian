@@ -15,7 +15,7 @@ function RegisterTripPage() {
   const [sending, setSending] = useState(false); // [wiring] added: disables the button while sending
   const [problem, setProblem] = useState(""); // [wiring] added: the server's reason if it refuses the trip
   const [trip, setTrip] = useState({ startLocation: "", destination: "", date: "", time: "", participants: "",emergencyEmail: "", leaderName: "", leaderEmail: "",tripType: "",
-                          tripDescription: "", durationH: "", }); // [wiring] added durationH (trip length in hours)
+                          tripDescription: "", }); // [wiring] no trip length: the agent works it out from the driving time
   const [submitted, setSubmitted] = useState(false);
   // [wiring] added: exact places. startPoint = the phone's location [lat, lon] (instead of a name);
   // destPoint = the spot pinned on the map (a wadi name alone is a long line, not one place).
@@ -68,7 +68,6 @@ function RegisterTripPage() {
                                   leader_email: trip.leaderEmail.trim(),
                                   backup_email: trip.emergencyEmail.trim() || undefined,
                                   notes: trip.tripDescription.trim() || undefined,
-                                  duration_h: trip.durationH ? Number(trip.durationH) : undefined,
                                 };
                                 const { run_id } = await createTrip(body);
                                 setSubmitted(true);
@@ -146,13 +145,6 @@ function RegisterTripPage() {
               {t("departureTime")}
               <input type="time" name="time" value={trip.time}
                 onChange={handleChange} required />
-            </label>
-
-            {/* [wiring] added: trip length (optional; the API assumes 6 hours without it) */}
-            <label>
-              {w("form_duration")}
-              <input type="number" name="durationH" value={trip.durationH} onChange={handleChange}
-                min="0.5" max="72" step="0.5" placeholder={w("form_durationHint")} />
             </label>
           </div>
         </section>

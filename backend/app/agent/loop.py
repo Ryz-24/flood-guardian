@@ -15,13 +15,16 @@ told which evidence is missing (and must answer level 0 if it is critical eviden
 """
 from __future__ import annotations
 
+import threading
 import time
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from typing import Any, Callable
 
 from app import db
-from app.agent.assessment import build_run, missing_fields
+from app.agent.assessment import build_run, missing_fields, proposal_for
+from app.agent.decision import compact, decide_risk
 from app.tools.basins import upstream_basin
 from app.tools.common import AMMAN
 from app.tools.exits import find_exit
@@ -31,7 +34,18 @@ from app.tools.routes import latlon_points, road_routes
 from app.tools.waterways import road_crossings, waterways_near
 from app.tools.weather import ENSEMBLE_MAX_DAYS, rain_ensemble, rain_forecast, rain_history
 
-DEFAULT_DURATION_H = 6
+DEFAULT_DURATION_H = 6          # only for old trips saved with no window
+# Nobody has to know how long the trip lasts. The group reaches the wadi at departure + the driving
+# time of the fastest road; the risk is assessed (and the trip watched) until VISIT_H hours after that,
+# unless the leader gave a duration. Monitoring can end earlier ("trip over" button, or the shared
+# location shows the group left the wadi area) or be extended ("still here, keep watching").
+VISIT_H = 5
+OVERPASS_AT_ONCE = 2
+# When only the AI failed (Google busy), the agent keeps the evidence and asks the AI again by itself:
+# every AUTO_RETRY_EVERY_MIN minutes, at most AUTO_RETRY_MAX times. The tools are not run again.
+AUTO_RETRY_CAUSES = ("ai_busy", "ai_failed")
+AUTO_RETRY_EVERY_MIN = 2
+AUTO_RETRY_MAX = 5
 BASIN_SAMPLES = 20
 
 
@@ -171,12 +185,18 @@ def _run(run_id: str, trip: dict, trip_id: str, kind: str, rec: _Recorder) -> di
         db.save_run(final, trip_id, kind)
         return db.get_run(run_id)
 
-    # understanding: the time window
+    # understanding: the time window (finished once the driving time is known)
     start = _when(trip["departure"])
-    end = start + timedelta(hours=float(trip.get("duration_h") or DEFAULT_DURATION_H))
-    now = datetime.now(AMMAN)
     is_past = start.date() < date.today()                         # a replay of a past day (e.g. the 2018 flood)
-    window = {"start": start.isoformat(timespec="minutes"), "end": end.isoformat(timespec="minutes")}
+
+    def window_for(drive_min: float) -> tuple[datetime, dict]:
+        arrival = start + timedelta(minutes=drive_min)
+        end = start + timedelta(hours=float(trip["duration_h"])) if trip.get("duration_h") else arrival + timedelta(hours=VISIT_H)
+        return end, {"start": start.isoformat(timespec="minutes"), "arrival": arrival.isoformat(timespec="minutes"),
+                     "end": end.isoformat(timespec="minutes"), "drive_min": round(drive_min),
+                     "end_rule": "duration" if trip.get("duration_h") else f"arrival + {VISIT_H} h"}
+
+    end, window = window_for(0)
 
     # planning
     db.set_status(run_id, "planning")
@@ -199,29 +219,50 @@ def _run(run_id: str, trip: dict, trip_id: str, kind: str, rec: _Recorder) -> di
 
     start_place = _place(rec, trip.get("start_point"), "start", ("تحديد نقطة الانطلاق", "Find the start point")) if trip.get("start_point") else None
     check_points = [(d_lat, d_lon)]
+    routes = {"ok": False}
     if start_place:
         places["start"] = start_place
         check_points.append((start_place[0], start_place[1]))
+        # The roads come first: their driving time says when the group reaches the wadi.
         routes = rec.call("road_routes", ("إيجاد الطرق من نقطة الانطلاق إلى الوجهة", "Find the roads from the start to the destination"),
-                          road_routes,
-                          (start_place[0], start_place[1]), (d_lat, d_lon))
+                          road_routes, (start_place[0], start_place[1]), (d_lat, d_lon))
+        if routes["ok"] and routes["data"]["routes"]:
+            end, window = window_for(routes["data"]["routes"][0]["duration_min"])
+    rec.note("plan", "time window", (f"الوصول المتوقع إلى الوجهة {window['arrival'][11:16]}؛ يُقيَّم الخطر حتى {window['end'][11:16]}"
+                                     f" ({window['end'][:10]})",
+                                     f"Expected at the destination at {window['arrival'][11:16]}; the risk is assessed until "
+                                     f"{window['end'][11:16]} ({window['end'][:10]})"))
+
+    # The sources that don't depend on each other are asked at the same time (one thread each).
+    # The public map service (Overpass) allows about 2 requests at once from one address, so the
+    # tools that use it wait for one of 2 places (OVERPASS_AT_ONCE).
+    overpass = threading.Semaphore(OVERPASS_AT_ONCE)
+
+    def with_overpass(fn):
+        def call(*args, **kwargs):
+            with overpass:
+                return fn(*args, **kwargs)
+        return call
+
+    def roads():
         for r in routes["data"]["routes"] if routes["ok"] else []:
             rec.call(f"road_crossings:{r['id']}", (f"فحص الأودية على الطريق {r['id']}", f"Check the wadis on road {r['id']}"),
-                     road_crossings,
-                     latlon_points(r["line"]))
+                     with_overpass(road_crossings), latlon_points(r["line"]))
 
-    rec.call("waterways_near", ("هل الوجهة داخل مجرى وادٍ أو بجانبه؟", "Is the destination in or next to a wadi channel?"),
-             waterways_near, [(d_lat, d_lon)])
-    basin = rec.call("upstream_basin", ("تحديد كل الأرض التي تصب مياهها في الوجهة",
-                                      "Find all the land whose water drains to the destination"), upstream_basin,
-                     d_lat, d_lon, samples=BASIN_SAMPLES)
-    rain_points = [tuple(p) for p in basin["data"]["sample_points"]] if basin["ok"] else [(d_lat, d_lon)]
+    def wadi_here():
+        rec.call("waterways_near", ("هل الوجهة داخل مجرى وادٍ أو بجانبه؟", "Is the destination in or next to a wadi channel?"),
+                 with_overpass(waterways_near), [(d_lat, d_lon)])
 
-    if is_past:
-        rec.call("rain_forecast", ("كمية المطر التي هطلت فعلاً فوق هذه الأرض في ذلك اليوم",
-                                  "How much rain actually fell on this land that day"), rain_history,
-                 rain_points, start.date())
-    else:
+    def rain():
+        basin = rec.call("upstream_basin", ("تحديد كل الأرض التي تصب مياهها في الوجهة",
+                                          "Find all the land whose water drains to the destination"), upstream_basin,
+                         d_lat, d_lon, samples=BASIN_SAMPLES)
+        rain_points = [tuple(p) for p in basin["data"]["sample_points"]] if basin["ok"] else [(d_lat, d_lon)]
+        if is_past:
+            rec.call("rain_forecast", ("كمية المطر التي هطلت فعلاً فوق هذه الأرض في ذلك اليوم",
+                                      "How much rain actually fell on this land that day"), rain_history,
+                     rain_points, start.date())
+            return
         rec.call("rain_forecast", ("كمية المطر المتوقعة فوق هذه الأرض وقت الرحلة",
                                   "How much rain is expected on this land during the trip"), rain_forecast,
                  rain_points, start, end)
@@ -232,21 +273,96 @@ def _run(run_id: str, trip: dict, trip_id: str, kind: str, rec: _Recorder) -> di
                       f"Not checked: the trip is more than {ENSEMBLE_MAX_DAYS} days away"),
                      tool="rain_ensemble", ok=None)
 
-    rec.call("official_warnings", ("تحذيرات دائرة الأرصاد الجوية الرسمية",
-                                  "Official warnings from the Jordan Meteorological Department"), official_warnings,
-             check_points, start.isoformat(), end.isoformat())
-    rec.call("find_exit", ("أقرب مكان مرتفع يمكن المشي إليه من الوجهة", "The nearest high ground you can walk to"),
-             find_exit, d_lat, d_lon)
+    def warnings():
+        rec.call("official_warnings", ("تحذيرات دائرة الأرصاد الجوية الرسمية",
+                                      "Official warnings from the Jordan Meteorological Department"), official_warnings,
+                 check_points, start.isoformat(), end.isoformat())
+
+    def high_ground():
+        rec.call("find_exit", ("أقرب مكان مرتفع يمكن المشي إليه من الوجهة", "The nearest high ground you can walk to"),
+                 with_overpass(find_exit), d_lat, d_lon)
+
+    jobs = ([roads] if routes["ok"] else []) + [wadi_here, rain, warnings, high_ground]
+    with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+        for job in [pool.submit(j) for j in jobs]:
+            job.result()                                         # a bug in a job is raised here (→ status error)
 
     # the AI decision (Gemini), then the options for the leader
     rec.note("tool_call", "AI risk assessment", ("تقييم الخطر بالذكاء الاصطناعي من كل الأدلة",
                                                  "AI risk assessment from all the evidence"), tool="gemini")
     started = time.monotonic()
-    final = build_run(trip, rec.results, run_id=run_id, plan=plan, places=places)
+    final = build_run(_with_window(trip, window), rec.results, run_id=run_id, plan=plan, places=places) | {"trip": trip}
     risk = final["risk"]
     rec.note("risk", "trip risk", (f"المستوى {risk['level']}: " + " | ".join(risk["reasons"]),
                                    f"Level {risk['level']}: " + " | ".join(risk.get("reasons_en") or risk["reasons"])),
              ms=round((time.monotonic() - started) * 1000), problem=risk.get("problem"))
-    db.save_run(final | {"window": window}, trip_id, kind)
+    extra = {"window": window}
+    if risk.get("cause") in AUTO_RETRY_CAUSES:                 # keep the evidence so only the AI is asked again
+        extra |= {"evidence": compact(rec.results), "auto_retry": _next_retry(0)}
+        rec.note("tool_result", "automatic retry",
+                 (f"سيسأل الوكيل الذكاء الاصطناعي مرة أخرى تلقائياً كل {AUTO_RETRY_EVERY_MIN} دقيقة (حتى {AUTO_RETRY_MAX} مرات)",
+                  f"The agent will ask the AI again by itself every {AUTO_RETRY_EVERY_MIN} minutes (up to {AUTO_RETRY_MAX} times)"),
+                 tool="gemini", ok=None)
+    db.save_run(final | extra, trip_id, kind)
     rec.note("approval", "waiting for the leader", ("بانتظار قرار قائد الرحلة", "Waiting for the trip leader's decision"))
     return db.get_run(run_id)
+
+
+def _with_window(trip: dict, window: dict | None) -> dict:
+    """The trip plus when the group should reach the destination and until when it is assessed (for the AI)."""
+    if not window:
+        return trip
+    return trip | {"expected_arrival": window.get("arrival"), "assessed_until": window.get("end")}
+
+
+def _next_retry(tries: int, now: datetime | None = None) -> dict[str, Any]:
+    now = now or datetime.now(AMMAN)
+    active = tries < AUTO_RETRY_MAX
+    return {"active": active, "tries": tries, "max": AUTO_RETRY_MAX, "every_min": AUTO_RETRY_EVERY_MIN,
+            "next_at": (now + timedelta(minutes=AUTO_RETRY_EVERY_MIN)).isoformat(timespec="seconds") if active else None}
+
+
+def retry_assessment(run_id: str, now: datetime | None = None) -> dict[str, Any] | None:
+    """Ask the AI again with the saved evidence (no tools). Called by the background thread when due.
+    On an answer: the run gets the new risk and options and keeps waiting for the leader."""
+    now = now or datetime.now(AMMAN)
+    run = db.get_run(run_id)
+    retry = (run or {}).get("auto_retry") or {}
+    if not run or run["status"] != "awaiting_approval" or not retry.get("active") or not run.get("evidence"):
+        return None
+    if datetime.fromisoformat(retry["next_at"]) > now:
+        return None
+    tries = retry["tries"] + 1
+    rec = _Recorder(run_id)
+    rec.note("tool_call", "AI risk assessment", (f"محاولة تلقائية {tries} من {AUTO_RETRY_MAX}: سؤال الذكاء الاصطناعي مرة أخرى",
+                                                 f"Automatic try {tries} of {AUTO_RETRY_MAX}: asking the AI again"), tool="gemini")
+    started = time.monotonic()
+    risk = decide_risk(_with_window(run["trip"], run.get("window")), run["evidence"])
+    ms = round((time.monotonic() - started) * 1000)
+
+    fresh = db.get_run(run_id)                                   # the leader may have decided meanwhile
+    if fresh["status"] != "awaiting_approval":
+        return fresh
+    body = {k: v for k, v in fresh.items() if k not in ("events", "trip_id", "kind")}
+    if risk.get("cause") in AUTO_RETRY_CAUSES:
+        body["auto_retry"] = _next_retry(tries, now)
+        rec.note("risk", "trip risk", ("ما زال الذكاء الاصطناعي غير متاح" + ("" if body["auto_retry"]["active"] else
+                                        "؛ توقفت المحاولات التلقائية، استخدم «إعادة الفحص الآن»"),
+                                        "The AI is still unavailable" + ("" if body["auto_retry"]["active"] else
+                                        "; automatic tries stopped, use \"Try the check again\"")),
+                 ms=ms, ok=False, problem=risk.get("problem"))
+    else:
+        body |= {"risk": risk, "proposal": proposal_for(run["trip"], risk, run["evidence"]),
+                 "auto_retry": {"active": False, "tries": tries, "answered_at": now.isoformat(timespec="seconds")}}
+        body.pop("evidence", None)
+        rec.note("risk", "trip risk", (f"المستوى {risk['level']}: " + " | ".join(risk["reasons"]),
+                                       f"Level {risk['level']}: " + " | ".join(risk.get("reasons_en") or risk["reasons"])),
+                 ms=ms, problem=risk.get("problem"))
+    db.save_run(body, fresh["trip_id"], fresh["kind"])
+    return db.get_run(run_id)
+
+
+def retry_due(now: datetime | None = None) -> None:
+    """Every run waiting for the leader whose AI answer is still missing: ask again if it is time."""
+    for row in db.runs_with_status("awaiting_approval"):
+        retry_assessment(row["run_id"], now)

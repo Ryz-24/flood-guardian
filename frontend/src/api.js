@@ -43,6 +43,8 @@ export const sendLocation = (runId, where) => post(runUrl(runId, "location"), wh
 export const sendTestWarning = (runId, text) => post(runUrl(runId, "test-warning"), { text });
 export const ackAlert = (runId, n) => post(runUrl(runId, `alerts/${n}/ack`));
 export const answerPrecheck = (runId, choice) => post(runUrl(runId, "precheck"), { choice });
+export const endTrip = (runId) => post(runUrl(runId, "end-trip"));
+export const keepWatching = (runId) => post(runUrl(runId, "keep-watching"));
 
 // While the agent is in one of these statuses, the page asks again every 2 seconds.
 export const WORKING = ["understanding", "planning", "running_tools", "acting"];

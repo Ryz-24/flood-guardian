@@ -151,7 +151,7 @@ def _run_or_404(run_id: str) -> dict:
 @app.get("/api/runs/{run_id}")
 def get_run(run_id: str):
     """The run object (contract section 5). Pages ask again every few seconds while it is working."""
-    return _run_or_404(run_id)
+    return {k: v for k, v in _run_or_404(run_id).items() if k != "evidence"}    # evidence: kept for the AI retry only
 
 
 @app.post("/api/runs/{run_id}/decision")
@@ -222,17 +222,22 @@ def _watched_or_409(run_id: str) -> dict:
 
 @app.post("/api/runs/{run_id}/location")
 def send_location(run_id: str, where: LocationIn, background: BackgroundTasks):
-    """The group's position (phone GPS or typed in). The next check, made straight away, includes it."""
+    """The group's position (phone GPS or typed in). A new place (first one, or 500 m from the last) is
+    checked straight away; otherwise the next regular check uses it."""
     _watched_or_409(run_id)
-    monitor.set_location(run_id, where.lat, where.lon, where.source)
-    background.add_task(monitor.step, run_id, True)
-    return {"ok": True}
+    moved = monitor.set_location(run_id, where.lat, where.lon, where.source)
+    if moved:
+        background.add_task(monitor.step, run_id, True)
+    return {"ok": True, "checked_now": moved}
 
 
 @app.post("/api/runs/{run_id}/test-warning")
 def test_warning(run_id: str, warning: TestWarningIn, background: BackgroundTasks):
-    """A pretend warning for the demo, labelled TEST INPUT everywhere it shows (timeline, email, page)."""
-    _watched_or_409(run_id)
+    """A pretend warning for the demo, labelled TEST INPUT everywhere it shows (timeline, email, page).
+    Only for trips watched with the demo clock: real trip leaders never get this."""
+    run = _watched_or_409(run_id)
+    if run["monitor"]["clock"]["speed"] <= 1:
+        raise HTTPException(403, "test warnings are only for the demo clock (DEMO_CLOCK=1)")
     monitor.add_test_warning(run_id, warning.text.strip())
     background.add_task(monitor.step, run_id, True)
     return {"ok": True}
@@ -261,6 +266,23 @@ def precheck_on_page(run_id: str, answer: PrecheckIn):
     if not result["ok"]:
         raise HTTPException(409, result["message_en"])
     return result
+
+
+@app.post("/api/runs/{run_id}/keep-watching")
+def keep_watching_on_page(run_id: str):
+    """"We are still here": restart monitoring for 3 more hours after it stopped by itself."""
+    _run_or_404(run_id)
+    answer = monitor.keep_watching(run_id)
+    if not answer["ok"]:
+        raise HTTPException(409, answer["message_en"])
+    return answer
+
+
+@app.post("/api/runs/{run_id}/end-trip")
+def end_trip_on_page(run_id: str):
+    """"The trip is over and we left the wadi area", from the run page: monitoring stops."""
+    _watched_or_409(run_id)
+    return monitor.end_trip(run_id, "page")
 
 
 def _page(title: str, title_en: str, text: str, text_en: str, button: str = "", run_id: str | None = None) -> HTMLResponse:
@@ -309,6 +331,26 @@ def ack_confirm(token: str):
                  run_id=used["run_id"])
 
 
+@app.get("/end/{token}", response_class=HTMLResponse)
+def end_page(token: str):
+    if db.token_kind(token) != "end":
+        return _page(*BAD_LINK)
+    return _page("انتهاء الرحلة", "End of the trip",
+                 "اضغط الزر فقط إذا انتهت الرحلة وغادرت المجموعة منطقة الأودية. ستتوقف الفحوص والتنبيهات.",
+                 "Press the button only if the trip is over and the group has left the wadi area. Checks and alerts will stop.",
+                 _confirm_button("انتهت الرحلة · The trip is over"))
+
+
+@app.post("/end/{token}", response_class=HTMLResponse)
+def end_confirm(token: str):
+    used = db.use_token(token, "end")
+    if used is None:
+        return _page(*BAD_LINK)
+    answer = monitor.end_trip(used["run_id"], "email")
+    return _page("انتهت الرحلة" if answer["ok"] else "لم يُسجّل", "The trip is over" if answer["ok"] else "Not recorded",
+                 answer["message"], answer["message_en"], run_id=used["run_id"])
+
+
 @app.get("/precheck/{token}/{choice}", response_class=HTMLResponse)
 def precheck_page(token: str, choice: Literal["go", "delay", "cancel"]):
     if db.token_kind(token) != "precheck":
@@ -355,6 +397,7 @@ CITIES = {
     "Amman": (31.9539, 35.9106), "Zarqa": (32.0728, 36.0880), "Irbid": (32.5556, 35.8500),
     "Aqaba": (29.5321, 35.0063), "Petra": (30.3285, 35.4444), "Dead Sea": (31.5590, 35.5800),
     "Jerash": (32.2803, 35.8993), "Ajloun": (32.3326, 35.7517), "Madaba": (31.7167, 35.7939), "Karak": (31.1853, 35.7048),
+    "Balqa": (32.0392, 35.7272), "Mafraq": (32.3406, 36.2080), "Tafilah": (30.8375, 35.6042), "Maan": (30.1962, 35.7360),
 }
 
 

@@ -30,11 +30,9 @@ function WeatherPage() {
         </div>
 
         <select value={city} onChange={(e) => setCity(e.target.value)}>
-          <option value="Amman">{t("cities.Amman")}</option>
-          <option value="Zarqa">{t("cities.Zarqa")}</option>
-          <option value="Irbid">{t("cities.Irbid")}</option>
-          <option value="Aqaba">{t("cities.Aqaba")}</option>
-          <option value="Petra">{t("cities.Petra")}</option>
+          {/* [wiring] changed: all 12 governorates (each at its main city), plus Petra and the Dead Sea */}
+          {["Amman", "Irbid", "Zarqa", "Balqa", "Mafraq", "Jerash", "Ajloun", "Madaba", "Karak", "Tafilah", "Maan", "Aqaba",
+            "Petra", "Dead Sea"].map((c) => <option key={c} value={c}>{t(`cities.${c}`)}</option>)}
         </select>
       </header>
 

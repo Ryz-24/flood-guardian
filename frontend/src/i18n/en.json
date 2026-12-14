@@ -150,7 +150,11 @@
   "Jerash": "Jerash",
   "Ajloun": "Ajloun",
   "Madaba": "Madaba",
-  "Karak": "Karak"
+  "Karak": "Karak",
+  "Balqa": "Balqa (As-Salt)",
+  "Mafraq": "Mafraq",
+  "Tafilah": "Tafilah",
+  "Maan": "Ma'an"
 },
 
 "differentLocations": "Starting location and destination must be different.",

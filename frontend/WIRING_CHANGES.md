@@ -44,3 +44,12 @@ Our rule: nothing is ever called "safe". Only these values changed (keys kept, s
   terrain), jumps to the typed name, and the leader clicks the exact spot. The spot is sent as
   `destination_point`; the typed name stays as the trip's title.
 - New files: `components/PlacePicker.jsx` and `PlacePicker.css` (the map). New words in `pages/runTexts.js`.
+- Removed again: the "trip length" box (added by wiring earlier). Leaders rarely know it; the agent now
+  works out when the group reaches the wadi from the driving time and watches until 5 hours after that.
+
+## 15 Dec (approved by Ruba)
+- `WeatherPage.jsx`: the place list now has all 12 governorates (each at its main city; Balqa at As-Salt),
+  plus Petra and the Dead Sea. New names `cities.Balqa`, `cities.Mafraq`, `cities.Tafilah`, `cities.Maan` in
+  `en.json` and `ar.json`; their points are in the backend's `CITIES` list.
+- `RiskChart.jsx`: on the Risk Overview chart only, level 0 is labelled "No risk visible" / «لا يظهر خطر»
+  (Ruba's choice). Everywhere else level 0 still reads "Not enough information".

@@ -13,10 +13,14 @@ from app import config
 from app.tools.common import ToolError, http_json
 
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-TIMEOUT_S = 60
-# Google's free tier is often busy for a few seconds (HTTP 503 or 429). Waiting usually fixes it,
-# so a busy answer is tried again after these pauses (seconds): 3 tries in all, about 30 s at most.
-BUSY_WAITS_S = (8, 20)
+# Google's free tier often turns requests away when its servers are busy (HTTP 503, sometimes 429).
+# Waiting a long time does not help much, but another model often has room. So: each try waits at most
+# TRY_TIMEOUT_S, the next try goes to the next model in GEMINI_MODEL + GEMINI_FALLBACK_MODELS, and we
+# give up after about TOTAL_BUDGET_S. The run then says "busy", and the agent tries again by itself later.
+TRY_TIMEOUT_S = 20
+TOTAL_BUDGET_S = 45
+SAME_MODEL_PAUSE_S = 4          # with only one model, a short pause before trying it again
+THINKING_LEVEL = "low"          # less "thinking" = a much faster answer; enough for this one decision
 BUSY_SIGNS = ("HTTP 429", "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504", "timeout", "could not connect")
 
 
@@ -42,6 +46,27 @@ def _read_json(text: str) -> dict:
     raise AIError("the AI did not answer with a JSON object")
 
 
+def models_to_try() -> list[str]:
+    """GEMINI_MODEL, then the models in GEMINI_FALLBACK_MODELS (comma-separated, optional)."""
+    first = config.get("GEMINI_MODEL").strip()
+    extra = config.get("GEMINI_FALLBACK_MODELS") or config.get("GEMINI_FALLBACK_MODEL")
+    names = [first] + [m.strip() for m in extra.split(",") if m.strip()]
+    unique = list(dict.fromkeys(n for n in names if n))
+    return unique if len(unique) > 1 else unique * 2      # one model: try it twice
+
+
+def _send(name: str, key: str, body: dict, timeout: float) -> dict:
+    url = URL.format(model=name)
+    headers = {"x-goog-api-key": key, "Content-Type": "application/json"}
+    try:
+        return http_json("POST", url, json=body, timeout=timeout, retries=0, headers=headers)
+    except ToolError as e:
+        if "HTTP 400" in str(e) and "thinking" in str(e).lower():          # a model without thinking levels
+            plain = body | {"generationConfig": {k: v for k, v in body["generationConfig"].items() if k != "thinkingConfig"}}
+            return http_json("POST", url, json=plain, timeout=timeout, retries=0, headers=headers)
+        raise
+
+
 def ask_json(system: str, user: str, schema: dict, max_tokens: int = 4096) -> dict:
     """Ask Gemini and return its answer as a dict shaped like `schema`."""
     key, model = config.get("GEMINI_API_KEY").strip(), config.get("GEMINI_MODEL").strip()
@@ -55,24 +80,27 @@ def ask_json(system: str, user: str, schema: dict, max_tokens: int = 4096) -> di
             "maxOutputTokens": max_tokens,            # leaves room for the model's own thinking
             "responseMimeType": "application/json",   # answer in JSON ...
             "responseSchema": schema,                 # ... with exactly these fields
+            "thinkingConfig": {"thinkingLevel": THINKING_LEVEL},
         },
     }
-    # The last try may use a second model (GEMINI_FALLBACK_MODEL in .env, optional), in case only
-    # the first one is overloaded.
-    fallback = config.get("GEMINI_FALLBACK_MODEL").strip()
-    models = [model] * len(BUSY_WAITS_S) + [fallback or model]
-    for attempt, name in enumerate(models):
+    started, problems, answer = time.monotonic(), [], None
+    plan = models_to_try()
+    for i, name in enumerate(plan):
+        left = TOTAL_BUDGET_S - (time.monotonic() - started)
+        if i > 0 and left < 8:                                 # not enough time left for a real try
+            break
+        if i > 0 and name == plan[i - 1]:
+            time.sleep(SAME_MODEL_PAUSE_S)
         try:
-            answer = http_json("POST", URL.format(model=name), json=body, timeout=TIMEOUT_S, retries=0,
-                               headers={"x-goog-api-key": key, "Content-Type": "application/json"})
+            answer = _send(name, key, body, timeout=min(TRY_TIMEOUT_S, max(8.0, left)))
             break
         except ToolError as e:
             busy = any(sign in str(e) for sign in BUSY_SIGNS)
-            if not busy:
+            if not busy and i == 0:                             # our request or key is wrong: no point going on
                 raise AIError(f"Gemini request failed: {e}")
-            if attempt == len(models) - 1:
-                raise AIError(f"Gemini request failed: {e} (busy after {len(models)} tries)", busy=True)
-            time.sleep(BUSY_WAITS_S[attempt])
+            problems.append(f"{name}: {str(e)[:80]}")          # a busy model, or a fallback name that is wrong
+    if answer is None:
+        raise AIError("Gemini busy: " + "; ".join(problems), busy=True)
 
     blocked = (answer.get("promptFeedback") or {}).get("blockReason")
     if blocked:

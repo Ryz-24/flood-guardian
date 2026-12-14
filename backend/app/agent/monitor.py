@@ -26,6 +26,7 @@ The monitor never asks the AI and never decides for the leader: it measures, com
 from __future__ import annotations
 
 import html
+import math
 import threading
 import traceback
 from datetime import datetime, timedelta
@@ -86,9 +87,14 @@ def trip_now(mon: dict[str, Any], now: datetime | None = None) -> datetime:
 
 
 def window(run: dict[str, Any]) -> tuple[datetime, datetime]:
+    """(departure, end of watching). The end comes from the run's window (arrival + 5 h, worked out by
+    the agent from the driving time), moved later by "keep watching"."""
     trip = run["trip"]
     start = _t(trip["departure"])
-    return start, start + timedelta(hours=float(trip.get("duration_h") or DEFAULT_DURATION_H))
+    end = _t(run["window"]["end"]) if (run.get("window") or {}).get("end") else \
+        start + timedelta(hours=float(trip.get("duration_h") or DEFAULT_DURATION_H))
+    override = (run.get("monitor") or {}).get("end_override")
+    return start, _t(override) if override else end
 
 
 # --- reading and saving a run's monitor --------------------------------------------------------
@@ -328,7 +334,9 @@ def alert(run_id: str, f: dict[str, Any]) -> None:
                if exit_link else "")
             + "<p>اضغط الزر ليعرف النظام أنك استلمت التنبيه. إن لم يُضغط خلال دقائق يُرسل التنبيه إلى جهة الاتصال الاحتياطية.</p>"
             + _button(f"{api}/ack/{token}", "تم الاستلام", "#2563eb")
-            + _button(f"{page}/runs/{run_id}", "فتح صفحة الرحلة", "#475569"))
+            + _button(f"{page}/runs/{run_id}", "فتح صفحة الرحلة", "#475569")
+            + "<p>إن كانت الرحلة قد انتهت وغادرت المجموعة منطقة الأودية، اضغط هنا لإيقاف المتابعة:</p>"
+            + _end_button(run_id))
     subject = f"{'[TEST INPUT] ' if test else ''}تنبيه رحلة: {_title(run)}"
     mail = send_email([run["trip"]["leader_email"]], subject, _wrap(body))
     _sent(run_id, n, mail, "تغيّر الوضع", "the situation changed")
@@ -468,13 +476,120 @@ def acknowledge(run_id: str, n: int, via: str) -> dict[str, Any] | None:
     return a
 
 
-def set_location(run_id: str, lat: float, lon: float, source: str) -> None:
+def end_trip(run_id: str, via: str) -> dict[str, Any]:
+    """"The trip is over and we left the wadi area": stop all checks and alerts. Returns {ok, message, message_en}."""
     with LOCK:
         run = db.get_run(run_id)
+        if run is None or run["status"] not in WATCHED or not run.get("monitor"):
+            return {"ok": False, "message": "هذه الرحلة لم تعد قيد المتابعة.", "message_en": "This trip is no longer being watched."}
+        run["monitor"]["ended"] = {"at": _stamp(), "via": via}
+        _save(run)
+    finish(run_id, f"أعلن القائد انتهاء الرحلة ومغادرة منطقة الأودية ({via})؛ توقفت الفحوص والتنبيهات",
+           f"The leader said the trip is over and the group left the wadi area ({via}); checks and alerts stopped")
+    return {"ok": True, "message": "سُجّل انتهاء الرحلة وتوقفت المراقبة.", "message_en": "The end of the trip was recorded and monitoring stopped."}
+
+
+def _end_button(run_id: str) -> str:
+    """The "trip over" button inside emails (a secret link, like "received")."""
+    api, _ = _links()
+    token = db.new_token(run_id, "end", valid_hours=48)
+    return _button(f"{api}/end/{token}", "انتهت الرحلة وغادرنا منطقة الأودية", "#16a34a")
+
+
+MOVED_M = 500        # a location this far from the last one is news: it gets its own check straight away
+
+
+def _metres(a: tuple[float, float], b: tuple[float, float]) -> float:
+    rad = math.pi / 180
+    x = (b[1] - a[1]) * rad * math.cos((a[0] + b[0]) / 2 * rad)
+    return math.hypot(x, (b[0] - a[0]) * rad) * 6371000
+
+
+def set_location(run_id: str, lat: float, lon: float, source: str) -> bool:
+    """Save the group's location. Returns True when it is the first one or the group moved MOVED_M:
+    then it is worth a check straight away. Otherwise the next regular check uses it."""
+    with LOCK:
+        run = db.get_run(run_id)
+        before = run["monitor"].get("location")
+        moved = before is None or _metres((before["lat"], before["lon"]), (lat, lon)) >= MOVED_M
         run["monitor"]["location"] = {"lat": round(lat, 5), "lon": round(lon, 5), "source": source, "at": _stamp()}
         _save(run)
-    _event(run_id, "location", f"وصل موقع المجموعة ({source})؛ سيُفحص في المراقبة",
-           f"The group's location arrived ({source}); it is now checked too")
+    if moved:
+        _event(run_id, "location", f"وصل موقع جديد للمجموعة ({source})؛ يُفحص الآن",
+               f"A new location of the group arrived ({source}); checking it now")
+    _arrived_or_left(run_id, (lat, lon))
+    return moved
+
+
+AT_DESTINATION_M = 1000     # this close to the destination = the group is at the wadi
+LEFT_AREA_M = 3000          # this far again AFTER being there = the group left the wadi area
+
+
+def _arrived_or_left(run_id: str, here: tuple[float, float]) -> None:
+    """Reaching the destination is when the danger starts, so it only gets noted. Being far away again
+    after that means the group left the wadi area: monitoring stops (and the leader is told)."""
+    with LOCK:
+        run = db.get_run(run_id)
+        dest = _destination(run)
+        if dest is None or run["status"] not in WATCHED:
+            return
+        mon, away = run["monitor"], _metres(dest, here)
+        if not mon.get("reached_at") and away <= AT_DESTINATION_M:
+            mon["reached_at"] = _stamp()
+            _save(run)
+            _event(run_id, "reached destination", "وصلت المجموعة إلى الوجهة حسب موقعها؛ تستمر المراقبة",
+                   "The group's location shows it reached the destination; monitoring continues")
+            return
+        left = bool(mon.get("reached_at")) and away >= LEFT_AREA_M
+    if left:
+        stop_watching(run_id, "location")
+
+
+def stop_watching(run_id: str, why: str) -> None:
+    """End monitoring by itself: the time limit passed, or the location shows the group left the area.
+    The leader is emailed, with the trip page where "still here, keep watching" restarts it."""
+    with LOCK:
+        run = db.get_run(run_id)
+        if run is None or run["status"] not in WATCHED:
+            return
+        run["monitor"]["ended"] = {"at": _stamp(), "via": why}
+        _save(run)
+    if why == "location":
+        ar, en = ("يُظهر موقع المجموعة أنها غادرت منطقة الأودية؛ توقفت المراقبة",
+                  "The group's location shows it left the wadi area; monitoring stopped")
+    else:
+        ar, en = ("انتهى الوقت المخطط للمراقبة (5 ساعات بعد الوصول)؛ توقفت المراقبة",
+                  "The planned watching time is over (5 hours after arrival); monitoring stopped")
+    finish(run_id, ar, en)
+    _, page = _links()
+    body = (f"<h2>توقفت متابعة رحلة {html.escape(_title(run))}</h2><p>{html.escape(ar)}.</p>"
+            "<p>إذا كانت المجموعة ما زالت في منطقة الأودية، افتح صفحة الرحلة واضغط «ما زلنا هنا، استمر في المراقبة».</p>"
+            + _button(f"{page}/runs/{run_id}", "فتح صفحة الرحلة", "#475569"))
+    mail = send_email([run["trip"]["leader_email"]], f"توقفت متابعة الرحلة: {_title(run)}", _wrap(body))
+    _event(run_id, "monitoring ended", "أُبلغ القائد بالبريد" if mail["ok"] else f"تعذّر إبلاغ القائد: {mail['error']}",
+           "The leader was told by email" if mail["ok"] else f"The leader could not be emailed: {mail['error']}", ok=mail["ok"])
+
+
+KEEP_WATCHING_H = 3
+
+
+def keep_watching(run_id: str) -> dict[str, Any]:
+    """"We are still here": restart monitoring for KEEP_WATCHING_H more hours (only after it stopped by itself)."""
+    with LOCK:
+        run = db.get_run(run_id)
+        mon = (run or {}).get("monitor") or {}
+        if run is None or run["status"] != "done" or (mon.get("ended") or {}).get("via") not in ("time_limit", "location"):
+            return {"ok": False, "message": "لا يمكن استئناف المراقبة لهذه الرحلة.", "message_en": "Monitoring cannot be restarted for this trip."}
+        t = trip_now(mon)
+        dep, end = window(run)
+        mon["end_override"] = _iso(max(t, end) + timedelta(hours=KEEP_WATCHING_H))
+        mon["reached_at"] = None                             # they must reach and leave again to end it by location
+        mon["ended"] = None
+        run["status"] = "monitoring" if t >= dep else "scheduled"
+        _save(run)
+    _event(run_id, "keep watching", f"طلب القائد استمرار المراقبة {KEEP_WATCHING_H} ساعات أخرى",
+           f"The leader asked to keep watching for {KEEP_WATCHING_H} more hours")
+    return {"ok": True, "message": "تستمر المراقبة.", "message_en": "Monitoring continues."}
 
 
 def add_test_warning(run_id: str, text: str) -> None:
@@ -501,7 +616,7 @@ def step(run_id: str, check_now: bool = False) -> None:
     t = trip_now(mon)
     dep, end = window(run)
     if t >= end:
-        finish(run_id, "انتهى وقت الرحلة وتوقفت المراقبة", "The trip time is over and monitoring stopped")
+        stop_watching(run_id, "time_limit")
         return
     if run["status"] == "scheduled" and t >= dep:
         db.set_status(run_id, "monitoring")
@@ -520,7 +635,13 @@ def step(run_id: str, check_now: bool = False) -> None:
 
 
 def tick() -> None:
-    """One look at every watched run. A crash in one run is logged there and the others still run."""
+    """One look at every watched run. A crash in one run is logged there and the others still run.
+    The same thread also asks the AI again for runs where Google was busy (agent/loop.retry_due)."""
+    from app.agent.loop import retry_due                 # imported here: loop is the bigger module
+    try:
+        retry_due()
+    except Exception:
+        traceback.print_exc()
     for row in db.runs_with_status("scheduled") + db.runs_with_status("monitoring"):
         try:
             step(row["run_id"])

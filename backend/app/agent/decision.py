@@ -19,8 +19,8 @@ CRITICAL_TOOLS = ("rain_forecast", "upstream_basin", "official_warnings", "water
 OPTIONAL_TOOLS = ("geocode", "road_routes", "rain_ensemble", "elevation", "find_exit")
 
 # Only these trip facts go to the AI. Never names or email addresses: the free tier may be read by people.
-TRIP_FACTS_FOR_AI = ("goal", "destination", "start_point", "departure", "duration_h", "group_size",
-                     "group_type", "notes")
+TRIP_FACTS_FOR_AI = ("goal", "destination", "start_point", "departure", "expected_arrival", "assessed_until",
+                     "duration_h", "group_size", "group_type", "notes")
 
 # Map shapes and long point lists: useless to the AI and expensive to send.
 DROP_KEYS = {"line", "polygon", "polygons", "geometry", "route", "outline", "sample_points", "cap_url", "feed_urls"}

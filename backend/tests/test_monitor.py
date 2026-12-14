@@ -318,8 +318,12 @@ def test_location_and_test_warning_routes_need_a_watched_run(client, world):
     at(world, run_id, NOW)                                          # monitoring has started
     assert client.post(f"/api/runs/{run_id}/location", json={"lat": 31.5, "lon": 35.6, "source": "gps"}).status_code == 200
     assert client.post(f"/api/runs/{run_id}/location", json={"lat": 91, "lon": 35.6, "source": "gps"}).status_code == 422
-    assert client.post(f"/api/runs/{run_id}/test-warning", json={"text": "TEST flood"}).status_code == 200
-    assert db.get_run(run_id)["monitor"]["alerts"][0]["test"] is True       # the check ran straight away
+    assert client.post(f"/api/runs/{run_id}/test-warning", json={"text": "TEST flood"}).status_code == 403   # real trip
+    world["demo"] = True
+    demo_run = scheduled_run()
+    at(world, demo_run, NOW)
+    assert client.post(f"/api/runs/{demo_run}/test-warning", json={"text": "TEST flood"}).status_code == 200
+    assert db.get_run(demo_run)["monitor"]["alerts"][0]["test"] is True     # the check ran straight away
 
 
 def test_email_links_only_open_a_page_and_the_button_does_the_change(client, world):
@@ -357,3 +361,114 @@ def test_no_link_secrets_in_the_run_object(client, world):
     run_id = precheck_sent(world)
     token = world["mails"][-1][2].split("/precheck/")[1].split("/")[0]
     assert token not in client.get(f"/api/runs/{run_id}").text
+
+
+# --- the end of the trip -----------------------------------------------------------------------------
+
+def test_trip_over_stops_checks_and_escalation(world):
+    run_id = scheduled_run()
+    at(world, run_id, NOW)
+    world["warnings"] = [warning("https://jmd/1")]
+    at(world, run_id, NOW + timedelta(hours=24))                    # an alert waits for "received"
+    assert monitor.end_trip(run_id, "page")["ok"]
+    run = at(world, run_id, world["now"] + timedelta(minutes=10))
+    assert run["status"] == "done" and run["monitor"]["ended"]["via"] == "page"
+    assert len(world["mails"]) == 1                                  # no escalation after the end
+    assert not monitor.end_trip(run_id, "page")["ok"]                # only once
+
+
+def test_trip_over_from_the_email_link_and_the_page(client, world):
+    run_id = scheduled_run()
+    at(world, run_id, NOW)
+    world["warnings"] = [warning("https://jmd/1")]
+    at(world, run_id, NOW + timedelta(hours=24))
+    html = world["mails"][-1][2]
+    token = html.split("/end/")[1].split('"')[0]
+    assert "<form" in client.get(f"/end/{token}").text and db.get_run(run_id)["status"] == "scheduled"
+    assert "انتهت الرحلة" in client.post(f"/end/{token}").text
+    assert db.get_run(run_id)["status"] == "done"
+    assert client.post(f"/api/runs/{run_id}/end-trip").status_code == 409          # already over
+
+
+def test_trip_over_button_on_the_page(client, world):
+    run_id = scheduled_run()
+    at(world, run_id, NOW)
+    assert client.post(f"/api/runs/{run_id}/end-trip").json()["ok"] is True
+    assert db.get_run(run_id)["status"] == "done"
+
+
+def test_a_location_is_checked_at_once_only_when_new_or_500_m_away(world):
+    run_id = scheduled_run()
+    at(world, run_id, NOW)
+    assert monitor.set_location(run_id, 31.5, 35.6, "gps") is True                  # the first one
+    assert monitor.set_location(run_id, 31.501, 35.601, "gps") is False             # ~140 m: just saved
+    assert db.get_run(run_id)["monitor"]["location"]["lat"] == 31.501
+    assert monitor.set_location(run_id, 31.51, 35.6, "gps") is True                 # ~1.1 km: news
+    assert titles(run_id).count("location") == 2
+
+
+# --- when watching ends without a trip length ------------------------------------------------------------
+
+def run_with_window(end_hours_after_departure=10):
+    """A scheduled run whose agent worked out the window (arrival + 5 h): no duration_h at all."""
+    run_id = scheduled_run()
+    run = db.get_run(run_id)
+    run["trip"].pop("duration_h", None)
+    window = {"start": DEPARTURE.isoformat(), "arrival": (DEPARTURE + timedelta(hours=2)).isoformat(),
+              "end": (DEPARTURE + timedelta(hours=end_hours_after_departure)).isoformat()}
+    db.save_run({k: v for k, v in run.items() if k not in ("events", "trip_id", "kind")} | {"window": window},
+                run["trip_id"], run["kind"])
+    return run_id
+
+
+def test_watching_ends_at_the_window_end_and_tells_the_leader(world):
+    run_id = run_with_window(10)
+    at(world, run_id, NOW)
+    assert at(world, run_id, DEPARTURE + timedelta(hours=9, minutes=59))["status"] == "monitoring"
+    run = at(world, run_id, DEPARTURE + timedelta(hours=10))
+    assert run["status"] == "done" and run["monitor"]["ended"]["via"] == "time_limit"
+    assert "توقفت متابعة" in world["mails"][-1][1]
+
+
+def test_keep_watching_restarts_for_3_more_hours(world):
+    run_id = run_with_window(10)
+    at(world, run_id, NOW)
+    at(world, run_id, DEPARTURE + timedelta(hours=10))
+    assert monitor.keep_watching(run_id)["ok"]
+    run = db.get_run(run_id)
+    assert run["status"] == "monitoring" and monitor.window(run)[1] == DEPARTURE + timedelta(hours=13)
+    assert at(world, run_id, DEPARTURE + timedelta(hours=12))["status"] == "monitoring"
+
+
+def test_keep_watching_is_refused_after_the_leader_ended_the_trip(world):
+    run_id = run_with_window(10)
+    at(world, run_id, NOW)
+    monitor.end_trip(run_id, "page")
+    assert not monitor.keep_watching(run_id)["ok"]
+
+
+def test_reaching_the_wadi_continues_and_leaving_it_ends_watching(world):
+    run_id = run_with_window(10)
+    at(world, run_id, NOW)
+    at(world, run_id, DEPARTURE + timedelta(hours=2))
+    monitor.set_location(run_id, 31.475, 35.572, "gps")                     # ~600 m from the destination
+    run = db.get_run(run_id)
+    assert run["monitor"]["reached_at"] and run["status"] == "monitoring"
+    monitor.set_location(run_id, 31.50, 35.60, "gps")                       # ~4 km away
+    run = db.get_run(run_id)
+    assert run["status"] == "done" and run["monitor"]["ended"]["via"] == "location"
+
+
+def test_being_far_away_before_arriving_does_not_end_anything(world):
+    run_id = run_with_window(10)
+    at(world, run_id, NOW)
+    monitor.set_location(run_id, 31.95, 35.91, "gps")                       # still in Amman
+    assert db.get_run(run_id)["status"] == "scheduled"
+
+
+def test_keep_watching_route(client, world):
+    run_id = run_with_window(10)
+    assert client.post(f"/api/runs/{run_id}/keep-watching").status_code == 409             # still watched
+    at(world, run_id, NOW)
+    at(world, run_id, DEPARTURE + timedelta(hours=10))
+    assert client.post(f"/api/runs/{run_id}/keep-watching").json()["ok"] is True
