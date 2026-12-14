@@ -48,7 +48,7 @@ def new_run(client):
 
 def test_health(api):
     client, _ = api
-    assert client.get("/health").json() == {"status": "ok"}
+    assert client.get("/health").json()["status"] == "ok"
 
 
 def test_a_new_trip_starts_the_agent_and_the_run_can_be_read(api):
@@ -255,7 +255,7 @@ def test_the_server_also_serves_the_built_pages(tmp_path, monkeypatch):
         (static / "assets" / "app.js").write_text("console.log('TEST')")
         served = importlib.reload(main)
         client = TestClient(served.app)
-        assert client.get("/health").json() == {"status": "ok"}                   # API routes come first
+        assert client.get("/health").json()["status"] == "ok"                     # API routes come first
         assert "TEST app" in client.get("/runs/r_123").text                       # a page address → the app
         assert "TEST" in client.get("/assets/app.js").text                        # a built file
         assert client.get("/api/nothing-here").status_code == 404                 # not hidden behind the app

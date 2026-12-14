@@ -8,9 +8,15 @@ is lost when the service restarts or sleeps. (Hugging Face Docker Spaces now nee
 ## What happens in the build (`Dockerfile`)
 1. The web pages are built (`npm ci`, `npm run build`).
 2. The Python packages, the PDF libraries and the Noto Arabic fonts are installed.
-3. HydroSHEDS files are downloaded from the official site, cut to Jordan by `scripts/prepare_basins.py`,
-   and the big files are deleted (we never re-share HydroSHEDS data).
-4. The server starts on the port Render gives (`$PORT`), with the trip monitor inside it.
+3. The server starts on the port Render gives (`$PORT`), with the trip monitor inside it.
+   When it starts, it fetches the Jordan map file (see below) if it is missing.
+
+## The Jordan map file
+`backend/data/processed/jordan_hydro.gpkg` (6 MB) is cut from HydroSHEDS by `scripts/prepare_basins.py`
+on our own computers. It can't be made on Render (HydroSHEDS answers 403 to cloud servers), and its
+license restricts re-sharing, so it is never in this public repo. It lives in the team's **private**
+repo `flood-guardian-data`; the server downloads it at startup (`backend/app/map_data.py`) with a
+read-only token. Check `https://…onrender.com/health`: `"map_data": true` means it is there.
 
 ## Settings on Render (Web Service → Environment)
 Never in git. Render keeps them private. Copy the values from `.env`.
@@ -21,6 +27,8 @@ Never in git. Render keeps them private. Copy the values from `.env`.
 | `ORS_API_KEY`, `NOMINATIM_USER_AGENT` | as in `.env` |
 | `EMAIL_FROM`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | as in `.env` |
 | `DATABASE_URL` | Neon connection string (connection pooling OFF) |
+| `MAP_DATA_URL` | `https://api.github.com/repos/Ryz-24/flood-guardian-data/contents/jordan_hydro.gpkg` |
+| `MAP_DATA_TOKEN` | a fine-grained GitHub token: only that repo, Contents read-only |
 | `APP_BASE_URL`, `FRONTEND_URL` | the service's address, e.g. `https://flood-guardian.onrender.com` |
 | `DEMO_CLOCK` | `1` for the competition demo (monitoring 30× faster), `0` for real time |
 

@@ -23,6 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field, field_validator
 
 from app import config, db
+from app.map_data import ensure_map_data, map_data_present
 from app.agent import monitor
 from app.actions.briefing_pdf import make_briefing_pdf
 from app.agent.act import GOES_AHEAD, NEEDS_NEW_TIME, act_on_decision, briefing_for
@@ -37,7 +38,9 @@ NO_ACTION = {"retry", "complete_information"}   # level-0 choices: no PDF, no em
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Start the trip monitor when the server starts (MONITOR=0 in .env turns it off), stop it at the end."""
+    """Get the map file if it is missing (online), start the trip monitor (MONITOR=0 in .env turns it
+    off), and stop the monitor at the end."""
+    print(ensure_map_data(), flush=True)
     stop = monitor.start_background() if config.get("MONITOR", "1").strip() != "0" else None
     yield
     if stop:
@@ -123,7 +126,7 @@ class DecisionIn(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "map_data": map_data_present()}
 
 
 @app.post("/api/trips")
