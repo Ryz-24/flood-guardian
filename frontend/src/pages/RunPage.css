@@ -72,3 +72,6 @@
 .run-checks td.worse { color: #fca5a5; font-weight: bold; }
 .run-checks td.failed { color: #fdba74; }
 .run-status.status-monitoring { background: #3b2a63; color: #d8b4fe; }
+.run-share { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.run-share input { width: auto; }
+.run-monitor p.small { font-size: 13px; }

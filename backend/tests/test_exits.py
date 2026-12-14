@@ -65,7 +65,7 @@ def test_picks_the_quickest_walk(monkeypatch):
     monkeypatch.setattr(exits, "_ask_ors", walking({ring[12]: 19, ring[13]: 16, ring[29]: 22}))
     d = find_exit(*SPOT, min_climb_m=20)["data"]
     assert (d["exit_lat"], d["exit_lon"]) == ring[13] and d["walk_min"] == 16
-    assert d["route_source"].startswith("walking path") and "travelmode=walking" in d["maps_link"]
+    assert d["route_source"].startswith("walking path") and d["maps_link"].startswith("https://www.google.com/maps/search/?api=1&query=")
 
 
 def test_never_sends_people_across_a_wadi(monkeypatch):

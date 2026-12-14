@@ -1,7 +1,8 @@
 
 import { useState } from "react";
 import { useNavigate } from "react-router-dom"; // [wiring] added: open the run page after submitting
-import { createTrip, toDeparture, ApiError } from "../api"; // [wiring] added: send the trip to the backend
+import { createTrip, findPlace, toDeparture, ApiError } from "../api"; // [wiring] added: send the trip to the backend
+import PlacePicker from "../components/PlacePicker"; // [wiring] added: pin the exact spot of the trip on a map
 import { useRunText } from "./runTexts"; // [wiring] added: words for the new form parts
 import { useTranslation } from "react-i18next"; 
 import { MapPin, Users, User } from "lucide-react";
@@ -16,7 +17,39 @@ function RegisterTripPage() {
   const [trip, setTrip] = useState({ startLocation: "", destination: "", date: "", time: "", participants: "",emergencyEmail: "", leaderName: "", leaderEmail: "",tripType: "",
                           tripDescription: "", durationH: "", }); // [wiring] added durationH (trip length in hours)
   const [submitted, setSubmitted] = useState(false);
-  const handleChange = (e) => { setTrip({ ...trip, [e.target.name]: e.target.value }); };
+  // [wiring] added: exact places. startPoint = the phone's location [lat, lon] (instead of a name);
+  // destPoint = the spot pinned on the map (a wadi name alone is a long line, not one place).
+  const [startPoint, setStartPoint] = useState(null);
+  const [destPoint, setDestPoint] = useState(null);
+  const [showMap, setShowMap] = useState(false);
+  const [mapFocus, setMapFocus] = useState(null);
+  const [placeNote, setPlaceNote] = useState("");
+  const [locating, setLocating] = useState(false);
+  const handleChange = (e) => { setTrip({ ...trip, [e.target.name]: e.target.value });
+                                if (e.target.name === "startLocation") setStartPoint(null); }; // [wiring] typing replaces the phone location
+  // [wiring] added: the start point from the phone (GPS). Only sent to our server, never to the AI.
+  const useMyLocation = () => {
+    if (!navigator.geolocation) { setPlaceNote(w("form_noGps")); return; }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (p) => { const point = [Number(p.coords.latitude.toFixed(5)), Number(p.coords.longitude.toFixed(5))];
+               setStartPoint(point); setTrip((old) => ({ ...old, startLocation: w("form_myLocation") }));
+               setPlaceNote(""); setLocating(false); },
+      (err) => { setPlaceNote(`${w("form_noGps")} (${err.message})`); setLocating(false); },
+      { enableHighAccuracy: true, timeout: 15000 });
+  };
+  // [wiring] added: show the typed destination on the map; the leader then clicks the exact spot.
+  const showOnMap = async () => {
+    setShowMap(true); setPlaceNote("");
+    if (!trip.destination.trim()) return;
+    try {
+      const found = await findPlace(trip.destination.trim());
+      setMapFocus([found.lat, found.lon]);
+      setPlaceNote(w("form_foundHint", { name: found.name }));
+    } catch (err) {
+      setPlaceNote(w("form_notFound", { detail: err instanceof ApiError ? err.message : String(err) }));
+    }
+  };
   // [wiring] changed: the form is now sent to the backend (POST /api/trips) instead of console.log,
   // then the run page opens and shows the agent working. The leader's name stays on this page only:
   // the API does not take names (they must never reach the AI).
@@ -26,8 +59,9 @@ function RegisterTripPage() {
                               try {
                                 const body = {
                                   goal: `${trip.startLocation} → ${trip.destination.trim()}`,
-                                  start_point: trip.startLocation,
+                                  start_point: startPoint ?? trip.startLocation.trim(), // [wiring] the phone location if used
                                   destination: trip.destination.trim(),
+                                  destination_point: destPoint ?? undefined, // [wiring] the pinned spot, if any
                                   departure: toDeparture(trip.date, trip.time),
                                   group_size: Number(trip.participants),
                                   group_type: trip.tripType,
@@ -66,10 +100,16 @@ function RegisterTripPage() {
           <div className="trip-form-grid">
             <label>
               {t("startingLocation")}
-              <select name="startLocation" value={trip.startLocation} onChange={handleChange} required > {/* [wiring] fixed: "require" → "required" */}
-                  <option value="">{t("selectStartingLocation")}</option>
-                  {locations.map((location) => ( <option key={location} value={location}>{t(`cities.${location}`)} </option> ))}
-                </select>
+              {/* [wiring] changed: any place (with city suggestions) or the phone's location, instead of a list of 10 cities */}
+              <input name="startLocation" value={trip.startLocation} onChange={handleChange} required list="start-suggestions"
+                placeholder={w("form_startHint")} maxLength={200} />
+              <datalist id="start-suggestions">
+                {locations.map((location) => (<option key={location} value={location}>{t(`cities.${location}`)}</option>))}
+              </datalist>
+              <span className="place-tools">
+                <button type="button" onClick={useMyLocation} disabled={locating}>{locating ? w("form_locating") : w("form_useMyLocation")}</button>
+                {startPoint && <span className="place-chosen">✓ {startPoint[0]}, {startPoint[1]}</span>}
+              </span>
             </label>
 
             <label>
@@ -81,7 +121,20 @@ function RegisterTripPage() {
                 {wadis.map((wadi) => (<option key={wadi} value={wadi} />))}
                 {locations.map((location) => (<option key={location} value={location}>{t(`cities.${location}`)}</option>))}
               </datalist>
+              <span className="place-hint">{w("form_pinHint")}</span>
             </label>
+
+            {/* [wiring] added: pin the exact spot on a map (sent as destination_point; the name stays as the trip's title) */}
+            <div style={{ gridColumn: "1 / -1" }}>
+              <div className="place-tools">
+                <button type="button" onClick={showOnMap}>{w("form_showOnMap")}</button>
+                {destPoint && <span className="place-chosen">✓ {w("form_pinned", { lat: destPoint[0], lon: destPoint[1] })}</span>}
+                {destPoint && <button type="button" onClick={() => setDestPoint(null)}>{w("form_clearPin")}</button>}
+                {placeNote && <span className={placeNote.startsWith("✗") ? "place-problem" : ""}>{placeNote}</span>}
+              </div>
+              {showMap && <PlacePicker value={destPoint} onPick={setDestPoint} focus={mapFocus}
+                mapLabel={w("form_mapPlain")} terrainLabel={w("form_mapTerrain")} />}
+            </div>
 
             <label>
               {t("departureDate")}

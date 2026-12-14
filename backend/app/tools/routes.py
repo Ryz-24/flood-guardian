@@ -120,3 +120,14 @@ def maps_link(origin, dest, waypoints=(), mode: str = "driving") -> str:
     if len(pts) > 2:
         params["waypoints"] = "|".join(fmt(p) for p in pts[2:])
     return "https://www.google.com/maps/dir/?" + urlencode(params)   # encodes "," as %2C and "|" as %7C
+
+
+def pin_link(point) -> str:
+    """A Google Maps link that opens a pin on one spot. Used for high ground off any path: Google can
+    only give directions along roads and trails, so a directions link there shows detours or nothing.
+    Raises ValueError on bad input."""
+    try:
+        lat, lon = _check(point, "point")
+    except ToolError as e:
+        raise ValueError(str(e))
+    return "https://www.google.com/maps/search/?" + urlencode({"api": "1", "query": f"{lat:.6f},{lon:.6f}"})

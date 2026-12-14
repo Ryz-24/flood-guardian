@@ -106,13 +106,14 @@ class _Recorder:
         return result
 
 
-def _place(rec: _Recorder, value, role: str, why: str):
-    """A place is either [lat, lon] (clicked on the map) or a name to look up. Returns (lat, lon, name) or None."""
+def _place(rec: _Recorder, value, role: str, why, label: str | None = None):
+    """A place is either [lat, lon] (pinned on the map or the phone's location) or a name to look up.
+    Returns (lat, lon, name) or None."""
     if isinstance(value, (list, tuple)) and len(value) == 2:
         lat, lon = float(value[0]), float(value[1])
         rec.note("tool_result", f"geocode:{role}", (f"مكان محدد على الخريطة ({lat}, {lon})", f"Place picked on the map ({lat}, {lon})"),
                  tool="map")
-        return lat, lon, role
+        return lat, lon, label or role
     if isinstance(value, str) and value.strip():
         r = rec.call(f"geocode:{role}", why, geocode, value)
         if r["ok"]:
@@ -187,7 +188,7 @@ def _run(run_id: str, trip: dict, trip_id: str, kind: str, rec: _Recorder) -> di
     db.set_status(run_id, "running_tools")
     places = {}
     dest = _place(rec, trip.get("destination_point") or trip.get("destination") or trip["goal"], "destination",
-                  ("تحديد مكان الوجهة على الخريطة", "Find the destination on the map"))
+                  ("تحديد مكان الوجهة على الخريطة", "Find the destination on the map"), label=trip.get("destination"))
     if dest is None:
         rec.note("risk", "trip risk", ("لم نتمكن من تحديد مكان الوجهة", "The destination could not be found on the map"))
         final = build_run(trip, rec.results, run_id=run_id, plan=plan)

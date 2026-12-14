@@ -33,3 +33,14 @@ Our rule: nothing is ever called "safe". Only these values changed (keys kept, s
 | `filters.safe`, `risk.safe` | Safe → Low | آمن → منخفض |
 | `safeRoute` | Safe Route → Low-risk route | مسار آمن → مسار منخفض الخطر |
 | `unsafeRoute` | Unsafe Route → High-risk route | مسار غير آمن → مسار مرتفع الخطر |
+
+## 14 Dec: exact places (approved by Ruba)
+
+`RegisterTripPage.jsx` (each line marked `[wiring]`):
+- Starting location: a text box with the city suggestions instead of the list of 10 cities, plus a
+  "use my current location" button (the phone's GPS). Typing replaces the GPS point. The GPS point goes
+  to our server only, never to the AI.
+- Destination: under the box, a "pin the place on the map" button. It opens a small map (normal or
+  terrain), jumps to the typed name, and the leader clicks the exact spot. The spot is sent as
+  `destination_point`; the typed name stays as the trip's title.
+- New files: `components/PlacePicker.jsx` and `PlacePicker.css` (the map). New words in `pages/runTexts.js`.

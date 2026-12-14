@@ -184,3 +184,50 @@ def test_weather_answers_are_reused_for_ten_minutes(api, services):
     client.get("/api/weather", params={"place": "Amman"})
     client.get("/api/weather", params={"place": "Amman"})
     assert [c for c in services if c[0] == "weather"] == [("weather", 31.9539, 35.9106)]   # asked once
+
+
+# --- level 0 choices and the offered roads ---------------------------------------------------------
+
+def with_options(run_id, options):
+    """Replace the pretend run's options (TEST data), as the real agent would for another level."""
+    run = db.get_run(run_id)
+    db.save_run({k: v for k, v in run.items() if k not in ("events", "trip_id", "kind")}
+                | {"proposal": run["proposal"] | {"options": options}}, run["trip_id"], run["kind"])
+
+
+def test_try_again_starts_a_new_check_of_the_same_trip_without_email_or_pdf(api):
+    client, sent = api
+    run_id = new_run(client)
+    with_options(run_id, [{"id": "retry", "label": "x", "why": "x"}, {"id": "cancel", "label": "x", "why": "x"}])
+    answer = client.post(f"/api/runs/{run_id}/decision", json={"option_id": "retry"}).json()
+    assert answer["then"] == "done" and answer["next_run_id"]
+    assert db.get_run(answer["next_run_id"])["trip_id"] == db.get_run(run_id)["trip_id"]
+    assert db.get_run(run_id)["status"] == "done" and db.last_decision(run_id)["option_id"] == "retry"
+    assert db.get_run(run_id)["next_run_id"] == answer["next_run_id"]          # the page links to it
+    assert sent == []
+
+
+def test_fix_the_trip_ends_the_run_without_email(api):
+    client, sent = api
+    run_id = new_run(client)
+    with_options(run_id, [{"id": "complete_information", "label": "x", "why": "x"}])
+    answer = client.post(f"/api/runs/{run_id}/decision", json={"option_id": "complete_information"}).json()
+    assert answer == {"status": "done", "then": "done", "next_run_id": None} and sent == []
+
+
+def test_another_route_must_be_one_of_the_offered_roads(api):
+    client, _ = api
+    run_id = new_run(client)
+    with_options(run_id, [{"id": "change_route", "label": "x", "why": "x", "routes": [{"id": "r3", "crossings": 0}]}])
+    assert client.post(f"/api/runs/{run_id}/decision", json={"option_id": "change_route", "route_id": "r2"}).status_code == 422
+    assert client.post(f"/api/runs/{run_id}/decision", json={"option_id": "change_route", "route_id": "r3"}).status_code == 200
+
+
+def test_place_search_for_the_form_map(api, monkeypatch):
+    client, _ = api
+    main._cache.clear()
+    monkeypatch.setattr(main, "geocode", lambda q: {"ok": True, "source": "test", "data": {"name": "TEST " + q, "lat": 31.4, "lon": 35.6, "extra": 1}}
+                        if q == "Wadi Mujib" else {"ok": False, "source": "test", "error": "not found"})
+    assert client.get("/api/place", params={"q": "Wadi Mujib"}).json() == {"name": "TEST Wadi Mujib", "lat": 31.4, "lon": 35.6}
+    assert client.get("/api/place", params={"q": "Nowhere"}).status_code == 404
+    assert client.get("/api/place", params={"q": " "}).status_code == 422

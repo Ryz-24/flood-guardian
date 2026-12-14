@@ -2,7 +2,7 @@
 // Shown after the leader approves the trip: the trip clock, the pre-departure check and its three
 // answers, every check, the alerts with their "received" button, the group's location, and the
 // TEST INPUT warning used in the demo.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, BellRing, CheckCircle2, Clock, Loader2, MapPin, FlaskConical } from "lucide-react";
 import { ackAlert, answerPrecheck, sendLocation, sendTestWarning, ApiError, WATCHED } from "../api";
 import { useRunText, useLocalized } from "../pages/runTexts";
@@ -16,6 +16,41 @@ function tripTime(clock, now) {
 
 const show = (date, lang) =>
   date?.toLocaleString(lang === "ar" ? "ar-JO" : "en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Amman" });
+
+// Distance in metres between two [lat, lon] points (good enough for "did the group move 500 m?").
+function metres(a, b) {
+  const rad = Math.PI / 180;
+  const x = (b[1] - a[1]) * rad * Math.cos(((a[0] + b[0]) / 2) * rad);
+  const y = (b[0] - a[0]) * rad;
+  return Math.sqrt(x * x + y * y) * 6371000;
+}
+
+const MOVED_M = 500;
+
+// While switched on and this page is open, send the phone's location by itself: every 30 trip
+// minutes (the same rhythm as the checks; faster with the demo clock), and sooner if the group moved
+// 500 m. Phones stop giving the location when the screen locks or the page is closed: a web page
+// cannot track in the background (that would need an installed app).
+function useAutoLocation(runId, on, speed, onProblem) {
+  const last = useRef(null);
+  useEffect(() => {
+    if (!on || !navigator.geolocation) return undefined;
+    const everyMs = (30 * 60 * 1000) / (speed || 1);
+    const send = (p, force) => {
+      const here = [Number(p.coords.latitude.toFixed(5)), Number(p.coords.longitude.toFixed(5))];
+      const before = last.current;
+      if (!force && before && Date.now() - before.at < everyMs && metres(before.point, here) < MOVED_M) return;
+      last.current = { at: Date.now(), point: here };
+      sendLocation(runId, { lat: here[0], lon: here[1], source: "gps" }).catch((e) => onProblem(String(e.message || e)));
+    };
+    const fail = (e) => onProblem(e.message);
+    const options = { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 };
+    navigator.geolocation.getCurrentPosition((p) => send(p, true), fail, options);       // once at the start
+    const watch = navigator.geolocation.watchPosition((p) => send(p, false), fail, options);  // when it moves
+    const timer = setInterval(() => navigator.geolocation.getCurrentPosition((p) => send(p, true), fail, options), everyMs);
+    return () => { navigator.geolocation.clearWatch(watch); clearInterval(timer); };
+  }, [runId, on, speed, onProblem]);
+}
 
 function useNow(ms) {
   const [now, setNow] = useState(() => Date.now());
@@ -35,9 +70,20 @@ function MonitorPanel({ run, onChange, lang }) {
   const [lat, setLat] = useState("");
   const [lon, setLon] = useState("");
   const [testText, setTestText] = useState("");
+  const [sharing, setSharing] = useState(() => {
+    try { return localStorage.getItem(`share-location:${run.run_id}`) === "1"; } catch { return false; }
+  });
+  const [shareProblem, setShareProblem] = useState("");
 
   const mon = run.monitor;
   const watched = WATCHED.includes(run.status);
+  useAutoLocation(run.run_id, sharing && watched && !!mon, mon?.clock?.speed, setShareProblem);
+
+  function toggleSharing(on) {
+    setSharing(on);
+    setShareProblem("");
+    try { localStorage.setItem(`share-location:${run.run_id}`, on ? "1" : "0"); } catch { /* storage can be off */ }
+  }
   if (!mon) {
     return watched ? (
       <section className="panel run-monitor">
@@ -138,6 +184,12 @@ function MonitorPanel({ run, onChange, lang }) {
       {watched && (
         <>
           <h4><MapPin size={15} /> {t("mon_location")}</h4>
+          <label className="run-share">
+            <input type="checkbox" checked={sharing} onChange={(e) => toggleSharing(e.target.checked)} />
+            <span>{t("mon_autoShare")}</span>
+          </label>
+          <p className="muted small">{t("mon_autoShareHelp")}</p>
+          {shareProblem && <p className="run-problem"><AlertTriangle size={16} /> {t("mon_noGps")} ({shareProblem})</p>}
           {mon.location && <p className="muted">{t("mon_lastLocation", { lat: mon.location.lat, lon: mon.location.lon, s: t(`mon_src_${mon.location.source}`) })}</p>}
           <div className="run-monitor-actions">
             <button type="button" disabled={!!busy} onClick={gps}>{busy === "gps" ? t("sending") : t("mon_gps")}</button>

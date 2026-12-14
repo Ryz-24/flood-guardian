@@ -31,6 +31,9 @@ from app.tools.geocode import geocode
 from app.tools.jmd import official_warnings
 from app.tools.weather import weather_now
 
+NO_ACTION = {"retry", "complete_information"}   # level-0 choices: no PDF, no email
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Start the trip monitor when the server starts (MONITOR=0 in .env turns it off), stop it at the end."""
@@ -163,12 +166,28 @@ def decide(run_id: str, decision: DecisionIn, background: BackgroundTasks):
     if decision.option_id in NEEDS_NEW_TIME and not decision.new_departure:
         raise HTTPException(422, "a delay needs new_departure (the new date and time)")
     if decision.option_id == "change_route":
-        routes = [run.get("map", {}).get("route", {})] + run.get("map", {}).get("alt_routes", {}).get("features", [])
-        ids = {r.get("properties", {}).get("id") for r in routes if r.get("properties")}
+        offered = next(o for o in run["proposal"]["options"] if o["id"] == "change_route")
+        if "routes" in offered:                                  # only the roads that cross fewer wadis
+            ids = {r["id"] for r in offered["routes"]}
+        else:                                                    # runs saved before this rule
+            routes = [run.get("map", {}).get("route", {})] + run.get("map", {}).get("alt_routes", {}).get("features", [])
+            ids = {r.get("properties", {}).get("id") for r in routes if r.get("properties")}
         if decision.route_id not in ids:
             raise HTTPException(422, f"change_route needs route_id, one of {sorted(i for i in ids if i)}")
 
     chosen = decision.model_dump(exclude_none=True) | {"decided_by": run["trip"]["leader_email"], "decided_at": now_iso()}
+    if decision.option_id in NO_ACTION:                          # nothing to email or record in a PDF
+        saved = db.save_decision(run_id, chosen)
+        next_run_id = None
+        if decision.option_id == "retry":                        # the same trip, checked again from the start
+            next_run_id = start_run(run["trip_id"], kind="recheck")
+            background.add_task(run_agent, next_run_id)
+        body = {k: v for k, v in run.items() if k not in ("events", "trip_id", "kind")}
+        db.save_run(body | {"status": "done", "decision": saved, "next_run_id": next_run_id}, run["trip_id"], run["kind"])
+        db.add_event(run_id, {"kind": "approval", "title": "leader decision", "detail": decision.option_id,
+                              "option_id": decision.option_id})
+        return {"status": "done", "then": "done", "next_run_id": next_run_id}
+
     db.set_status(run_id, "acting")                              # nobody can decide twice from here on
     background.add_task(act_on_decision, run_id, chosen)
 
@@ -401,6 +420,17 @@ def overview():
         "levels_over_time": [{"at": t["created_at"], "level": t["level"]}
                              for t in sorted(trips, key=lambda t: t["created_at"]) if t["level"] is not None][-30:],
     }
+
+
+@app.get("/api/place")
+def find_place(q: str):
+    """Where a typed name is (for the form's map): {name, lat, lon}. The leader then pins the exact spot."""
+    if not q.strip() or len(q) > 100:
+        raise HTTPException(422, "give a place name (at most 100 letters)")
+    found = _cached(f"geocode:{q.strip()}", lambda: geocode(q.strip()), _ok)
+    if not _ok(found):
+        raise HTTPException(404, found.get("error", "place not found"))
+    return {k: found["data"][k] for k in ("name", "lat", "lon")}
 
 
 @app.get("/api/weather")

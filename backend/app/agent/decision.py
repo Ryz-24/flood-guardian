@@ -61,8 +61,12 @@ ANSWER_SCHEMA = {
 
 
 def trip_for_ai(trip: dict[str, Any]) -> dict[str, Any]:
-    """The trip with only the allowed facts (no emails, no names)."""
-    return {k: trip[k] for k in TRIP_FACTS_FOR_AI if trip.get(k) not in (None, "")}
+    """The trip with only the allowed facts (no emails, no names). A start point given as coordinates
+    (the leader's phone location, maybe their home) is not sent, only that it was a point."""
+    facts = {k: trip[k] for k in TRIP_FACTS_FOR_AI if trip.get(k) not in (None, "")}
+    if isinstance(facts.get("start_point"), (list, tuple)):
+        facts["start_point"] = "a point chosen by the leader (location not sent)"
+    return facts
 
 
 def compact(value: Any) -> Any:
@@ -88,9 +92,20 @@ def tool_gaps(tool_results: dict[str, Any]) -> tuple[list[str], list[str]]:
     return critical, optional
 
 
+# What each critical source is called on the page, for the level-0 reasons.
+SOURCE_NAMES = {
+    "rain_forecast": ("توقعات المطر", "the rain forecast"),
+    "upstream_basin": ("الأرض التي تصب مياهها في الوجهة", "the land that drains to the destination"),
+    "official_warnings": ("تحذيرات دائرة الأرصاد الجوية", "the Jordan Meteorological Department warnings"),
+    "waterways_near": ("خرائط الأودية حول الوجهة", "the wadi maps around the destination"),
+}
+
+
 def _level_zero(numbers: dict, reasons: list[str], reasons_en: list[str],
-                problem: str | None = None) -> dict[str, Any]:
-    out = {"level": 0, "reasons": reasons, "reasons_en": reasons_en, "numbers": numbers}
+                problem: str | None = None, cause: str = "ai_failed") -> dict[str, Any]:
+    # cause says WHY there is no judgement, so the page can offer the right next step:
+    # ai_busy / ai_failed / missing_sources → "try the check again"; no_place / missing_details → fix the trip.
+    out = {"level": 0, "reasons": reasons, "reasons_en": reasons_en, "numbers": numbers, "cause": cause}
     if problem:
         out["problem"] = problem
     return out
@@ -101,6 +116,21 @@ def decide_risk(trip: dict[str, Any], tool_results: dict[str, Any]) -> dict[str,
     (+ "problem" if the AI failed)."""
     numbers = summarize_risk_numbers(tool_results)
     critical, optional = tool_gaps(tool_results)
+
+    # Without the critical sources nobody can judge the risk, so the AI is not even asked.
+    place = tool_results.get("geocode:destination")
+    if isinstance(place, dict) and place.get("ok") is not True:
+        return _level_zero(numbers, ["لم نتمكن من تحديد مكان الوجهة، لذلك لا يمكن فحص المطر والأودية حولها."],
+                           ["The destination could not be found, so the rain and wadis around it cannot be checked."],
+                           f"destination not found: {place.get('error')}", cause="no_place")
+    if critical:
+        missing = [name.split(":")[0] for name in critical]
+        ar = "، ".join(SOURCE_NAMES.get(m, (m, m))[0] for m in missing)
+        en = ", ".join(SOURCE_NAMES.get(m, (m, m))[1] for m in missing)
+        return _level_zero(numbers, [f"تعذّر الحصول على: {ar}. بدونها لا يمكن الحكم على الخطر."],
+                           [f"Could not get: {en}. Without it the risk cannot be judged."],
+                           "critical sources missing: " + "; ".join(critical), cause="missing_sources")
+
     evidence = {
         "trip": trip_for_ai(trip),
         "critical_gaps": critical,
@@ -111,6 +141,11 @@ def decide_risk(trip: dict[str, Any], tool_results: dict[str, Any]) -> dict[str,
     try:
         answer = ask_json(SYSTEM_PROMPT, json.dumps(evidence, ensure_ascii=False), ANSWER_SCHEMA)
     except AIError as e:
+        if e.busy:
+            return _level_zero(numbers, ["خدمة الذكاء الاصطناعي من Google مشغولة الآن (خطأ مؤقت)، لذلك لم يُحكم على الخطر بعد. "
+                                         "القياسات المعروضة حقيقية."],
+                               ["Google's AI service is busy right now (a temporary error), so the risk has not been judged "
+                                "yet. The measurements shown are real."], str(e), cause="ai_busy")
         return _level_zero(numbers, ["تعذّر الحصول على تقييم الذكاء الاصطناعي الآن، لذلك لا يمكن الحكم على الخطر."],
                            ["The AI assessment could not be obtained right now, so the risk cannot be judged."], str(e))
 
@@ -123,10 +158,6 @@ def decide_risk(trip: dict[str, Any], tool_results: dict[str, Any]) -> dict[str,
         return _level_zero(numbers, ["لم يذكر الذكاء الاصطناعي أسباباً لتقييمه، لذلك لا يمكن الحكم على الخطر."],
                            ["The AI gave no reasons for its assessment, so the risk cannot be judged."],
                            "the AI gave no reasons")
-    if critical and level != 0:      # the rule in the prompt, enforced in code too
-        return _level_zero(numbers, ["معلومات أساسية ناقصة: " + "؛ ".join(critical)],
-                           ["Essential information is missing: " + "; ".join(critical)],
-                           f"the AI chose level {level} although critical tools were missing")
     reasons = [r.strip() for r in reasons]
     reasons_en = answer.get("reasons_en")
     # The English copy is only for the English page. If the AI left it out or got it wrong, the
@@ -134,4 +165,7 @@ def decide_risk(trip: dict[str, Any], tool_results: dict[str, Any]) -> dict[str,
     english_ok = isinstance(reasons_en, list) and reasons_en and all(isinstance(r, str) and r.strip() for r in reasons_en)
     if not english_ok:
         reasons_en = reasons
-    return {"level": level, "reasons": reasons, "reasons_en": [r.strip() for r in reasons_en], "numbers": numbers}
+    out = {"level": level, "reasons": reasons, "reasons_en": [r.strip() for r in reasons_en], "numbers": numbers}
+    if level == 0:
+        out["cause"] = "ai_unsure"                   # the AI read all the evidence and could not judge it
+    return out

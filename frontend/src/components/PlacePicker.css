@@ -1,0 +1,9 @@
+/* [wiring] New file: the trip form's map (PlacePicker.jsx) and the buttons around it. */
+.place-picker { height: 320px; width: 100%; border-radius: 10px; margin-top: 8px; cursor: crosshair; }
+.place-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; font-size: 13px; color: #8493a9; }
+.place-tools button { background: #16243a; color: #e2e8f0; border: 1px solid #26354b; border-radius: 8px; padding: 7px 12px; cursor: pointer; font-size: 13px; }
+.place-tools button:hover { background: #1e3050; }
+.place-tools button:disabled { opacity: 0.5; cursor: default; }
+.place-tools .place-chosen { color: #86efac; }
+.place-tools .place-problem { color: #fca5a5; }
+.place-hint { display: block; margin-top: 6px; font-size: 13px; color: #8493a9; font-weight: normal; }

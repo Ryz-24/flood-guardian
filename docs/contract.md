@@ -68,7 +68,7 @@ Every tool returns a plain Python `dict` in one of two shapes:
 | `rain_ensemble(points, start, end, threshold_3h_mm=10)` | Open-Meteo ensemble (up to 7 days ahead) | `members`, `threshold_3h_mm`, `share_above` (0 to 1), `median_max_3h_mm`, `highest_max_3h_mm` |
 | `elevation(points)` | Open-Meteo elevation | `elevations_m`: list, same order as `points` |
 | `official_warnings(points=None, start=None, end=None)` | Jordan Meteorological Department, CAP feeds (Arabic + English) | `window`, `feeds_read`, `problems`, `count`, `any_covers_points`, `feed_urls`, `warnings`: list of `{title, event, text, instruction, area_text, language, severity, urgency, certainty, issued_at, starts_at, expires_at, expiry_assumed, mentions_flood, mentions_rain, covers_points, cap_url}` |
-| `find_exit(lat, lon, min_climb_m=15)` | Open-Meteo elevation + Overpass + OpenRouteService (walking) | `found`; when found: `exit_lat`, `exit_lon`, `climb_m`, `spot_elevation_m`, `distance_m`, `walk_min`, `slope_percent`, `steep`, `route` (GeoJSON), `route_source`, `wadi_crossing_check`, `candidates_across_wadi`, `candidates_too_steep`, `maps_link`, `note`. Never offers a point across a wadi |
+| `find_exit(lat, lon, min_climb_m=15)` | Open-Meteo elevation + Overpass + OpenRouteService (walking) | `found`; when found: `exit_lat`, `exit_lon`, `climb_m`, `spot_elevation_m`, `distance_m`, `walk_min`, `slope_percent`, `steep`, `route` (GeoJSON), `route_source`, `wadi_crossing_check`, `candidates_across_wadi`, `candidates_too_steep`, `maps_link` (a Google Maps **pin** on the high ground, from `pin_link`: there is no road or trail to give directions on), `note`. Never offers a point across a wadi |
 
 The two local files come from HydroSHEDS: `backend/data/processed/jordan_hydro.gpkg`, made by
 `python scripts/prepare_basins.py` (never committed; rebuilt from the downloads).
@@ -77,7 +77,8 @@ Helpers that are **not** tool calls (no outside service, no envelope):
 
 | Function | Returns |
 | --- | --- |
-| `maps_link(origin, dest, waypoints=(), mode="driving")` | A Google Maps link (`str`); `mode` is `driving` or `walking`; at most 3 waypoints |
+| `maps_link(origin, dest, waypoints=(), mode="driving")` | A Google Maps directions link (`str`); `mode` is `driving` or `walking`; at most 3 waypoints |
+| `pin_link(point)` | A Google Maps link that opens a pin on one spot (`str`) |
 | `latlon_points(line)` | A GeoJSON LineString as a list of `(lat, lon)`, the order `road_crossings` wants |
 
 ---
@@ -137,6 +138,7 @@ Try every route in the browser: run `uvicorn app.main:app --reload` in `backend/
 | `GET /api/runs/{id}` | — | the run object (below) | ✅ |
 | `POST /api/runs/{id}/decision` | see **Decision body** | `{status: "acting", then, next_run_id}` | ✅ |
 | `GET /api/runs/{id}/briefing.pdf` | — | the PDF (404 until a decision is made) | ✅ |
+| `GET /api/place?q=` | — | `{name, lat, lon}` of a typed place (for the form's map; 404 if not found) | ✅ |
 | `GET /api/log` | — | every run: `run_id`, `trip_id`, `kind`, `status`, `created_at`, `risk_level`, `goal`, `departure`, `decision`, `decided_by` (masked, e.g. `l****r@example.com`), `decided_at` | ✅ |
 | `POST /api/runs/{id}/location` | `lat`, `lon`, `source` (`gps` or `manual`) | `{ok}`; a check runs at once with it | ✅ |
 | `POST /api/runs/{id}/test-warning` | `text` (3–300 letters) | `{ok}`; labelled **TEST INPUT** everywhere it shows (timeline, page, email subject and text) | ✅ |
@@ -153,8 +155,10 @@ Errors: `404` no such run · `409` the run is not waiting for a decision · `400
 `422` a body field is wrong (the answer says which) · `429` too many new trips this hour (limit 30).
 
 **Trip body** (`POST /api/trips`): `goal` (required), `leader_email` (required), and optional
-`destination` (a name), `destination_point` (`[lat, lon]` clicked on the map; wins over `destination`),
-`start_point` (a name or `[lat, lon]`; without it there are no routes), `departure` (without it: level 0),
+`destination` (a name), `destination_point` (`[lat, lon]` pinned on the form's map; wins over `destination`,
+whose text then names the place),
+`start_point` (a name, or `[lat, lon]` from the phone; without it there are no routes; coordinates are never
+sent to the AI), `departure` (without it: level 0),
 `duration_h` (default 6), `group_size`, `group_type`, `notes` (read by the AI; no names in it, please), `backup_email`.
 
 **Decision body** (`POST /api/runs/{id}/decision`): `option_id` (one of the run's `proposal.options[].id`),
@@ -162,8 +166,19 @@ Errors: `404` no such run · `409` the run is not waiting for a decision · `400
 `route_id` (required for `change_route`: `r1`, `r2`, …). Who decided = the trip's `leader_email`
 (no sign-in: whoever has the run link acts as the leader).
 
-**Options by level:** 0 → `complete_information`, `cancel` · 1 → `go`, `cancel` · 2 → `delay`, `change_route`, `cancel` · 3 → `cancel`, `delay`.
-After the decision: `go` / `change_route` → `scheduled`; `cancel` / `complete_information` / `delay` → `done` (a delay continues in the new run).
+**Options by level:** 0 → `retry` or `complete_information` (see causes below), `cancel` · 1 → `go`, `cancel` ·
+2 → `delay`, `change_route`*, `cancel` · 3 → `cancel`, `delay`, `change_route`*.
+\* `change_route` only when another road crosses **fewer** wadis than the fastest (every road's crossings are
+counted in the first check; if one could not be counted, it is not offered). The option then has `routes`:
+`[{id, crossings, duration_min, distance_km}]`, and `route_id` must be one of them. Its text gives the counts and
+says it lowers the road's risk only, not the destination's.
+**Level 0 has a `risk.cause`:** `ai_busy` (Google's AI busy after 3 tries, 8 s and 20 s apart; optional
+`GEMINI_FALLBACK_MODEL` for the last try), `ai_failed`, `missing_sources` (a critical source failed; the AI is not
+asked), `ai_unsure` (the AI saw everything and could not judge) → option `retry`; `no_place` (the destination was
+not found), `missing_details` → option `complete_information`. `proposal.message` explains the cause.
+After the decision: `go` / `change_route` → `scheduled`; `cancel` / `delay` → `done` (a delay continues in the new run);
+`retry` → `done` at once, no PDF or email, and a new run of the **same trip** (`next_run_id`, also saved in the run);
+`complete_information` → `done`, no PDF or email (the page links back to the form).
 
 **Statuses**, in order: `understanding` → `planning` → `running_tools` → `awaiting_approval` → `acting` → `scheduled` → `monitoring` → `done`. Any step can end in `error`.
 **Polling:** ask `GET /api/runs/{id}` every 2 s while the status is `understanding`, `planning`, `running_tools` or `acting`,

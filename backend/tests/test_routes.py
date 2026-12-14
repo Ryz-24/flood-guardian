@@ -5,7 +5,7 @@ import pytest
 from app import config
 from app.tools import routes
 from app.tools.common import ToolError
-from app.tools.routes import _straight_km, latlon_points, maps_link, road_routes
+from app.tools.routes import _straight_km, latlon_points, maps_link, pin_link, road_routes
 
 AMMAN, MUJIB, AQABA = (31.9539, 35.9106), (31.4665, 35.5740), (29.5320, 35.0063)
 
@@ -111,3 +111,9 @@ def test_real_route_amman_to_aqaba_is_one_long_route():
     [x] = r["data"]["routes"]
     print(f"\nAmman → Aqaba: {x['duration_min']} min, {x['distance_km']} km | {r['data']['note']}")
     assert 280 < x["distance_km"] < 400
+
+
+def test_pin_link_opens_one_spot():
+    assert pin_link((31.4672, 35.5728)) == "https://www.google.com/maps/search/?api=1&query=31.467200%2C35.572800"
+    with pytest.raises(ValueError):
+        pin_link((95, 35))

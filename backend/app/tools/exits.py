@@ -24,7 +24,7 @@ import math
 from shapely.geometry import LineString, Point
 
 from app.tools.common import ToolError, tool
-from app.tools.routes import _ask_ors, maps_link
+from app.tools.routes import _ask_ors, pin_link
 from app.tools.waterways import _from_metres, _overpass, _overpass_lines, _query, _to_metres
 from app.tools.weather import elevation
 
@@ -162,6 +162,6 @@ def find_exit(lat: float, lon: float, min_climb_m: float = 15) -> dict:
         "wadi_crossing_check": crossing_check,
         "candidates_across_wadi": across,
         "candidates_too_steep": len(candidates) - len(gentle),
-        "maps_link": maps_link((lat, lon), (exit_lat, exit_lon), mode="walking"),
+        "maps_link": pin_link((exit_lat, exit_lon)),       # a pin: there is no road or trail to give directions on
         "note": "heights from a ~90 m grid: check the way and the ground on site",
     }

@@ -33,6 +33,7 @@ export const sendDecision = (runId, decision) =>
 export const getLog = () => request("/api/log");
 export const getOverview = () => request("/api/overview");
 export const getWeather = (place) => request(`/api/weather?place=${encodeURIComponent(place)}`);
+export const findPlace = (name) => request(`/api/place?q=${encodeURIComponent(name)}`);
 export const briefingUrl = (runId) => `${BASE}/api/runs/${encodeURIComponent(runId)}/briefing.pdf`;
 
 // Part 2: after the decision (monitoring)

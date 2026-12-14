@@ -3,7 +3,7 @@
 // timeline of tool calls, the risk with its reasons and measurements, the map, and the leader's
 // decision (the human approval checkpoint). After the decision: the PDF summary.
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { CheckCircle2, Circle, Loader2, FileDown, AlertTriangle } from "lucide-react";
 import { getRun, sendDecision, briefingUrl, toDeparture, WORKING, WATCHED, LEVEL_COLOURS, ApiError } from "../api";
 import RunMap from "../components/RunMap";
@@ -69,15 +69,24 @@ function Plan({ plan, events, working }) {
   );
 }
 
+// Level-0 choices that make no PDF or email: "try again" opens a new check, "fix" goes back to the form.
+const NO_PDF = ["retry", "complete_information"];
+
 function Decision({ run, onDecided }) {
   const t = useRunText();
+  const navigate = useNavigate();
   const pick = useLocalized();
   const options = run.proposal?.options || [];
-  const routes = [run.map?.route, ...(run.map?.alt_routes?.features || [])].filter((r) => r?.properties?.id);
+  // The roads offered for "another route": only those that cross fewer wadis than the fastest (with the
+  // count). Runs saved before that rule offered every road on the map.
+  const offered = options.find((o) => o.id === "change_route")?.routes;
+  const routes = offered
+    ? offered.map((r) => ({ properties: r }))
+    : [run.map?.route, ...(run.map?.alt_routes?.features || [])].filter((r) => r?.properties?.id);
   const [choice, setChoice] = useState("");
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
-  const [routeId, setRouteId] = useState(routes[1]?.properties.id || "");
+  const [routeId, setRouteId] = useState((offered ? routes[0] : routes[1])?.properties.id || "");
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState("");
 
@@ -89,7 +98,9 @@ function Decision({ run, onDecided }) {
     if (choice === "delay") body.new_departure = toDeparture(date, time);
     if (choice === "change_route") body.route_id = routeId;
     try {
-      onDecided(await sendDecision(run.run_id, body));
+      const answer = await sendDecision(run.run_id, body);
+      if (choice === "retry" && answer.next_run_id) navigate(`/runs/${answer.next_run_id}`);   // straight to the new check
+      else onDecided(answer);
     } catch (err) {
       setProblem(err instanceof ApiError ? err.message : String(err));
     } finally {
@@ -124,6 +135,7 @@ function Decision({ run, onDecided }) {
             {routes.map((r) => (
               <option key={r.properties.id} value={r.properties.id}>
                 {r.properties.id} · {t("minutes", { n: r.properties.duration_min })} · {r.properties.distance_km} km
+                {r.properties.crossings != null && ` · ${t("crossesWadis", { n: r.properties.crossings })}`}
               </option>
             ))}
           </select>
@@ -154,7 +166,7 @@ function RunPage() {
         if (stopped) return;
         setRun(fresh);
         setError(null);
-        const pdfPending = fresh.decision && !fresh.briefing_pdf && fresh.status !== "error";
+        const pdfPending = fresh.decision && !NO_PDF.includes(fresh.decision.option_id) && !fresh.briefing_pdf && fresh.status !== "error";
         if (WORKING.includes(fresh.status) || pdfPending) timer = setTimeout(load, 2000);
         else if (WATCHED.includes(fresh.status)) timer = setTimeout(load, 5000);   // monitoring: every 5 s
       } catch (err) {
@@ -232,7 +244,19 @@ function RunPage() {
 
       {run.status === "awaiting_approval" && <Decision run={run} onDecided={(answer) => setNext(answer)} />}
 
-      {run.decision && (
+      {run.decision?.option_id === "retry" && run.next_run_id && (
+        <section className="panel run-after">
+          <p>{t("retried")}</p>
+          <Link to={`/runs/${run.next_run_id}`}>{t("openNextRun")}</Link>
+        </section>
+      )}
+      {run.decision?.option_id === "complete_information" && (
+        <section className="panel run-after">
+          <p>{t("fixTrip")}</p>
+          <Link to="/register-trip">{t("registerAgain")}</Link>
+        </section>
+      )}
+      {run.decision && !NO_PDF.includes(run.decision.option_id) && (
         <section className="panel run-after">
           <p>{t("decided", { label: pick(chosen, "label") || run.decision.option_id })}</p>
           {run.briefing_pdf

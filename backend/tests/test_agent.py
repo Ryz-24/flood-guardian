@@ -63,6 +63,11 @@ def test_no_emails_or_names_go_to_the_ai():
     assert "@" not in sent and "Test Leader" not in sent and "Wadi Mujib" in sent
 
 
+def test_a_start_point_from_the_phone_is_not_sent_to_the_ai():
+    sent = trip_for_ai(TRIP | {"start_point": [31.95123, 35.91456]})
+    assert "31.95" not in json.dumps(sent) and "not sent" in sent["start_point"]
+
+
 def test_map_shapes_are_not_sent():
     small = compact(TOOLS)
     assert "outline" not in small["upstream_basin"]["data"] and small["upstream_basin"]["data"]["area_km2"] == 4530.3
@@ -72,17 +77,18 @@ def test_map_shapes_are_not_sent():
 
 @pytest.fixture
 def fake_gemini_http(monkeypatch):
-    state = {"answer": None, "calls": []}
+    state = {"answer": None, "calls": [], "sleeps": [], "settings": {"GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "test-model"}}
 
     def fake_http_json(method, url, **kwargs):
         state["calls"].append((url, kwargs))
-        if isinstance(state["answer"], Exception):
-            raise state["answer"]
-        return state["answer"]
+        answer = state["answer"].pop(0) if isinstance(state["answer"], list) else state["answer"]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
     monkeypatch.setattr(gemini, "http_json", fake_http_json)
-    monkeypatch.setattr(gemini.config, "get", lambda name, default="": {
-        "GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "test-model"}.get(name, default))
+    monkeypatch.setattr(gemini.time, "sleep", lambda s: state["sleeps"].append(s))      # no real waiting in tests
+    monkeypatch.setattr(gemini.config, "get", lambda name, default="": state["settings"].get(name, default))
     return state
 
 
@@ -107,6 +113,31 @@ def test_ask_json_problems_become_ai_errors(fake_gemini_http, answer, message):
     fake_gemini_http["answer"] = answer
     with pytest.raises(gemini.AIError, match=message):
         gemini.ask_json("system", "user", {"type": "OBJECT"})
+
+
+GOOD = {"candidates": [{"content": {"parts": [{"text": '{"level": 1}'}]}}]}
+
+
+def test_a_busy_ai_is_tried_again_after_a_pause(fake_gemini_http):
+    fake_gemini_http["answer"] = [ToolError("HTTP 503"), ToolError("HTTP 429"), GOOD]
+    assert gemini.ask_json("system", "user", {"type": "OBJECT"}) == {"level": 1}
+    assert fake_gemini_http["sleeps"] == [8, 20]
+
+
+def test_still_busy_after_three_tries_is_a_busy_error_and_the_last_try_can_use_a_second_model(fake_gemini_http):
+    fake_gemini_http["settings"]["GEMINI_FALLBACK_MODEL"] = "test-lite"
+    fake_gemini_http["answer"] = ToolError("HTTP 503")
+    with pytest.raises(gemini.AIError) as e:
+        gemini.ask_json("system", "user", {"type": "OBJECT"})
+    assert e.value.busy is True and len(fake_gemini_http["calls"]) == 3
+    assert fake_gemini_http["calls"][-1][0].endswith("/models/test-lite:generateContent")
+
+
+def test_a_wrong_request_is_not_tried_again(fake_gemini_http):
+    fake_gemini_http["answer"] = ToolError("HTTP 400: bad request")
+    with pytest.raises(gemini.AIError) as e:
+        gemini.ask_json("system", "user", {"type": "OBJECT"})
+    assert e.value.busy is False and len(fake_gemini_http["calls"]) == 1
 
 
 # --- decide_risk ---------------------------------------------------------------
@@ -142,12 +173,55 @@ def test_any_ai_problem_gives_level_zero(fake_ai, answer):
     assert r["level"] == 0 and r["reasons"] and "problem" in r
 
 
-def test_missing_critical_tool_forces_level_zero_even_if_the_ai_disagrees(fake_ai):
+def test_missing_critical_source_gives_level_zero_without_asking_the_ai(fake_ai):
     tools = dict(TOOLS, rain_forecast=failed("timeout after 10 s"))
     fake_ai["answer"] = {"level": 1, "reasons": ["خطر منخفض"]}
     r = decide_risk(TRIP, tools)
-    assert r["level"] == 0 and "rain_forecast" in r["reasons"][0]
-    assert fake_ai["sent"]["critical_gaps"] == ["rain_forecast: timeout after 10 s"]
+    assert r["level"] == 0 and r["cause"] == "missing_sources" and fake_ai["sent"] is None
+    assert "توقعات المطر" in r["reasons"][0] and "rain forecast" in r["reasons_en"][0]
+    assert "rain_forecast: timeout after 10 s" in r["problem"]
+
+
+def test_a_busy_ai_says_so_and_offers_to_check_again(fake_ai):
+    fake_ai["answer"] = gemini.AIError("Gemini request failed: HTTP 503", busy=True)
+    run = assessment.build_run(TRIP, TOOLS)
+    assert run["risk"]["cause"] == "ai_busy" and "busy" in run["risk"]["reasons_en"][0]
+    assert [o["id"] for o in run["proposal"]["options"]] == ["retry", "cancel"]
+    assert "busy" in run["proposal"]["message_en"]
+
+
+def test_a_destination_that_cannot_be_found_asks_to_fix_the_trip(fake_ai):
+    tools = dict(TOOLS, **{"geocode:destination": failed("no place called that")})
+    run = assessment.build_run(TRIP, tools)
+    assert run["risk"]["cause"] == "no_place" and fake_ai["sent"] is None
+    assert [o["id"] for o in run["proposal"]["options"]] == ["complete_information", "cancel"]
+
+
+def routes_with(crossings):
+    """TEST road_routes + road_crossings: one road per number, the first is the fastest."""
+    tools = {"road_routes": ok({"routes": [{"id": f"r{i}", "duration_min": 60 + i, "distance_km": 80 + i, "line": {}}
+                                           for i in range(1, len(crossings) + 1)]})}
+    for i, n in enumerate(crossings, start=1):
+        tools[f"road_crossings:r{i}"] = ok({"crossings": [{"lat": 31.4, "lon": 35.6}] * n})
+    return tools
+
+
+@pytest.mark.parametrize("level, crossings, offered", [
+    (2, [3, 1], ["r2"]), (3, [3, 1, 2], ["r2", "r3"]), (2, [1, 1], None), (2, [2], None), (1, [3, 0], None)])
+def test_another_route_only_at_levels_2_and_3_and_only_if_it_crosses_fewer_wadis(monkeypatch, level, crossings, offered):
+    monkeypatch.setattr(assessment, "decide_risk", lambda *a: {"level": level, "reasons": ["r"], "numbers": {}})
+    run = assessment.build_run(TRIP, dict(TOOLS, **routes_with(crossings)))
+    route = next((o for o in run["proposal"]["options"] if o["id"] == "change_route"), None)
+    if offered is None:
+        assert route is None
+    else:
+        assert [r["id"] for r in route["routes"]] == offered and str(crossings[0]) in route["why_en"]
+
+
+def test_another_route_is_not_offered_when_a_road_could_not_be_checked(monkeypatch):
+    monkeypatch.setattr(assessment, "decide_risk", lambda *a: {"level": 2, "reasons": ["r"], "numbers": {}})
+    tools = {**TOOLS, **routes_with([3, 1]), "road_crossings:r2": failed("overpass down")}
+    assert "change_route" not in [o["id"] for o in assessment.build_run(TRIP, tools)["proposal"]["options"]]
 
 
 def test_the_prompt_forbids_calling_anything_safe():
