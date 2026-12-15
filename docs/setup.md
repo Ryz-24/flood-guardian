@@ -23,7 +23,7 @@ You need Windows 10 (version 2004 or newer) or Windows 11.
 3. **Restart the computer** when it asks.
 4. After the restart, an Ubuntu window opens by itself. If it doesn't, open **Ubuntu** from the Start menu. Wait for it to finish installing.
 5. It asks you to create a **Linux username and password**:
-   - Use a short lowercase username, for example `sondos` or `hadeel`.
+   - Use a short lowercase username, for example `layla`.
    - **While you type the password, nothing appears on screen.** That is normal in Linux. Type it and press Enter.
    - Remember this password. You'll need it every time a command starts with `sudo`.
 
@@ -87,7 +87,7 @@ Python should be **3.12.x**.
 **git** keeps the history of our code. **GitHub** is where the shared copy lives.
 
 1. If you don't have a GitHub account, create one at github.com.
-2. **Accept Ruba's invitation** to the repo. It's in your email, or at https://github.com/Ryz-24/flood-guardian/invitations.
+2. **Accept the repo owner's invitation** to the repo. It's in your email, or at https://github.com/<OWNER>/flood-guardian/invitations (`<OWNER>`: the account that owns the repo).
 3. Tell git who you are (use your GitHub email):
    ```bash
    git config --global user.name "Your Name"
@@ -124,7 +124,7 @@ Keep the project **inside Linux** (in `~/projects`). It's much faster than the C
 ```bash
 mkdir -p ~/projects
 cd ~/projects
-gh repo clone Ryz-24/flood-guardian
+gh repo clone <OWNER>/flood-guardian
 cd flood-guardian
 ```
 
@@ -166,9 +166,9 @@ Fill in only the values you need for your part:
 
 | Key | Who needs it | Where it comes from |
 | --- | --- | --- |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Sondos | Google AI Studio (free tier), made by a team member aged 18+ |
-| `ORS_API_KEY` | Ruba, Sondos | Free account at openrouteservice.org. Each person can make their own. |
-| `EMAIL_FROM`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` | Ruba | The team Gmail's Google Cloud project; then run `python scripts/gmail_authorize.py` to fill `GMAIL_REFRESH_TOKEN` |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Backend (agent) | Google AI Studio (free tier), made by a team member aged 18+ |
+| `ORS_API_KEY` | Backend | Free account at openrouteservice.org. Each person can make their own. |
+| `EMAIL_FROM`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` | Backend (actions) | The team Gmail's Google Cloud project; then run `python scripts/gmail_authorize.py` to fill `GMAIL_REFRESH_TOKEN` |
 | Everything else | Nobody yet | Leave as it is |
 
 **Rules for keys:**
@@ -205,7 +205,7 @@ If you see that, your setup is done.
 
 ---
 
-## 11. Extra for Hadeel: Node.js for React
+## 11. Extra for the web pages: Node.js for React
 
 React needs **Node.js**. Install it inside Ubuntu with **nvm**, which makes switching Node versions easy:
 
@@ -236,7 +236,7 @@ git checkout main
 git pull
 
 # 3. Make a branch for your task (your name / what you're doing)
-git checkout -b sondos/planner
+git checkout -b yourname/planner
 
 # 4. ...work, save files...
 
@@ -245,16 +245,14 @@ git add .
 git commit -m "Planner: LLM writes a step list for each trip"
 
 # 6. Send it to GitHub and open a pull request
-git push -u origin sondos/planner
+git push -u origin yourname/planner
 gh pr create --fill
 ```
 
 Then one teammate reviews the pull request on GitHub and merges it:
-- **Ruba** reviews Sondos's work.
-- **Sondos** reviews Hadeel's.
-- **Hadeel** reviews Ruba's.
+- Reviews go in a circle: each member reviews another member's work.
 
-**Branch names start with your name:** `ruba/...`, `sondos/...`, `hadeel/...`.
+**Branch names start with your name:** `yourname/...`.
 
 ---
 

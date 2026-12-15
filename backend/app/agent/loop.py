@@ -72,7 +72,10 @@ def _summary(name: str, r: dict) -> tuple[str, str]:
         return line, line
     if name == "road_routes":
         n, fastest = d["count"], d["routes"][0]["duration_min"]
-        return f"{n} طريق، الأسرع {fastest} دقيقة", f"{n} route(s), the fastest takes {fastest} min"
+        gap = (d.get("road_gap_km") or {}).get("destination_km")
+        g_ar = f"؛ ينتهي الطريق على بعد {gap} كم من الوجهة (الباقي مشياً)" if gap else ""
+        g_en = f"; the road ends {gap} km from the destination (the rest is on foot)" if gap else ""
+        return f"{n} طريق، الأسرع {fastest} دقيقة" + g_ar, f"{n} route(s), the fastest takes {fastest} min" + g_en
     if name.startswith("road_crossings"):
         n = d["count"]
         return f"{n} نقطة يقطع فيها الطريق وادياً" + b_ar, f"{n} place(s) where the road crosses a wadi" + b_en

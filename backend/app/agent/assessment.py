@@ -124,7 +124,7 @@ def _collection(features) -> dict[str, Any]:
 
 
 def build_map(tool_results: dict[str, Any], places: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Everything for Hadeel's map, all GeoJSON (contract section 5). Missing parts are empty collections."""
+    """Everything for the web page's map, all GeoJSON (contract section 5). Missing parts are empty collections."""
     routes = _data(tool_results, "road_routes").get("routes", [])
     crossings = []
     for r in routes:

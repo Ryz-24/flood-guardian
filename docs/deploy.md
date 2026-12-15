@@ -27,7 +27,7 @@ Never in git. Render keeps them private. Copy the values from `.env`.
 | `ORS_API_KEY`, `NOMINATIM_USER_AGENT` | as in `.env` |
 | `EMAIL_FROM`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | as in `.env` |
 | `DATABASE_URL` | Neon connection string (connection pooling OFF) |
-| `MAP_DATA_URL` | `https://api.github.com/repos/Ryz-24/flood-guardian-data/contents/jordan_hydro.gpkg` |
+| `MAP_DATA_URL` | `https://api.github.com/repos/<OWNER>/flood-guardian-data/contents/jordan_hydro.gpkg` (`<OWNER>`: the GitHub account that owns the private data repo) |
 | `MAP_DATA_TOKEN` | a fine-grained GitHub token: only that repo, Contents read-only |
 | `APP_BASE_URL`, `FRONTEND_URL` | the service's address, e.g. `https://flood-guardian.onrender.com` |
 | `DEMO_CLOCK` | `1` for the competition demo (monitoring 30× faster), `0` for real time |

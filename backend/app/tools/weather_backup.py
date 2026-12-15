@@ -28,7 +28,7 @@ TOPO_SOURCE = "opentopodata srtm90m (backup)"
 
 def _agent() -> dict:
     """MET Norway refuses requests that don't say who is asking (403)."""
-    return {"User-Agent": config.get("NOMINATIM_USER_AGENT") or "flood-guardian/0.1 (team visionZ)"}
+    return {"User-Agent": config.get("NOMINATIM_USER_AGENT") or "flood-guardian/0.1"}
 
 
 def _local(text: str) -> datetime:

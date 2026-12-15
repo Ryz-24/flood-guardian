@@ -3,7 +3,7 @@
 The shapes every part of the project agrees on, so the backend and the web pages fit together.
 Version 2 describes what the code **really does now** (version 1 was the plan before the code existed). Version 2.1 adds the English copies (`_en` fields).
 
-**Backend:** Ruba and Sondos. **Web pages:** Hadeel.
+**Backend:** two team members. **Web pages:** one team member.
 **Changing it:** edit this file in the same commit as the code that changes, and tell the team.
 
 ---
@@ -262,5 +262,5 @@ before version 2.1). The PDF and the email stay Arabic.
 
 ## 8. Open questions
 
-- [ ] Hadeel: is the run object enough to draw every screen?
-- [ ] Hadeel: which page address shows a run (for the links inside emails)?
+- [ ] Web pages: is the run object enough to draw every screen?
+- [ ] Web pages: which page address shows a run (for the links inside emails)?

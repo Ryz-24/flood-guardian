@@ -21,7 +21,7 @@ def fake_ors(monkeypatch):
     state = {"answers": [], "bodies": []}
 
     def fake_http_json(method, url, **kwargs):
-        state["bodies"].append(kwargs["json"])
+        state["bodies"].append(dict(kwargs["json"]))         # a copy: the tool may change its body afterwards
         answer = state["answers"].pop(0)
         if isinstance(answer, Exception):
             raise answer
@@ -79,6 +79,27 @@ def test_road_longer_than_100_km_falls_back_to_one_route(fake_ors):
                            {"features": [fake_route(100, 104)]}]
     r = road_routes(AMMAN, (31.40, 35.95))          # straight line about 62 km, but a long winding road
     assert r["ok"] is True and r["data"]["count"] == 1 and "longer than 100 km" in r["data"]["note"]
+
+
+def test_no_road_near_the_point_asks_again_with_the_widest_search_and_says_how_far(fake_ors):
+    no_road = ToolError('HTTP 404: {"error":{"code":2010,"message":"Could not find routable point within a radius '
+                        'of 350.0 meters of specified coordinate 1: 35.6000000 31.4000000."}}')
+    route = fake_route(80, 70)
+    route["geometry"]["coordinates"] = [[35.9106, 31.9539], [35.60, 31.42]]      # ends ~2.2 km from the point
+    fake_ors["answers"] = [no_road, {"features": [route]}]
+    r = road_routes(AMMAN, (31.40, 35.60))
+    assert r["ok"] is True and "radiuses" not in fake_ors["bodies"][0]
+    assert fake_ors["bodies"][1]["radiuses"] == [-1, -1]
+    assert r["data"]["road_gap_km"] == {"start_km": 0.0, "destination_km": 2.2} and "on foot" in r["data"]["note"]
+
+
+def test_a_road_more_than_15_km_away_is_no_route(fake_ors):
+    no_road = ToolError("HTTP 404: code 2010 could not find routable point")
+    route = fake_route(300, 250)
+    route["geometry"]["coordinates"] = [[35.9106, 31.9539], [37.20, 30.85]]      # ~43 km from the point
+    fake_ors["answers"] = [no_road, {"features": [route]}]
+    r = road_routes(AMMAN, (30.849, 37.641))
+    assert r["ok"] is False and "nearest road is" in r["error"]
 
 
 def test_bad_input_and_missing_key(monkeypatch):

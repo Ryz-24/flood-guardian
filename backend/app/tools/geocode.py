@@ -21,7 +21,7 @@ _cache: dict[str, list] = {}     # place name → answer we already got (rule 3)
 
 def _headers() -> dict:
     """Rule 1: tell Nominatim who we are."""
-    agent = config.get("NOMINATIM_USER_AGENT") or "flood-guardian/0.1 (team visionZ)"
+    agent = config.get("NOMINATIM_USER_AGENT") or "flood-guardian/0.1"
     return {"User-Agent": agent}
 
 

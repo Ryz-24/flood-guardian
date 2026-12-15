@@ -1,6 +1,6 @@
 """The database: everything the agent must remember between steps and between restarts.
 
-Tables (agreed with Sondos):
+Tables (agreed by the team):
   trips      what the leader asked for (places, time, group, contact emails)
   runs       one agent run for a trip: status, risk, proposal, map (a trip can have several runs:
              the first plan, daily re-checks, monitoring checks)

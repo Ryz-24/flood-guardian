@@ -19,6 +19,10 @@ from app.tools.common import ToolError, http_json, tool
 # ORS moved to api.heigit.org in 2026; the old api.openrouteservice.org address is switched off.
 ORS_URL = "https://api.heigit.org/openrouteservice/v2/directions/{profile}/geojson"
 MAX_ALTERNATIVES = 3            # ORS gives at most 3 routes in total
+# ORS looks for a road within 350 m of each point. Wadis and pinned trail spots are often further away.
+# When it says so ("could not find routable point", error 2010), we ask again with its widest search and
+# say how far the road ends from the point (the rest is on foot). Further than this is no road trip:
+MAX_ROAD_GAP_KM = 15
 ALTERNATIVES_MAX_KM = 100       # ORS only computes alternatives for routes up to 100 km
 MAPS_MAX_WAYPOINTS = 3          # Google Maps links: 3 stops in between on phones (9 on computers)
 SAME_ROUTE_KM = 0.5             # two routes this close in length and time are the same choice
@@ -70,14 +74,26 @@ def road_routes(origin, dest, alternatives: int = 3) -> dict:
     if want_more:
         body["alternative_routes"] = {"target_count": int(alternatives), "share_factor": 0.6, "weight_factor": 1.6}
 
+    def ask() -> dict:
+        nonlocal note
+        try:
+            return _ask_ors("driving-car", body)
+        except ToolError as e:
+            if "alternative_routes" not in body or "exceed" not in str(e).lower():
+                raise
+            body.pop("alternative_routes")    # the road turned out longer than 100 km: ask for one route
+            note = f"only one route: the road is longer than {ALTERNATIVES_MAX_KM} km, the limit for alternatives"
+            return _ask_ors("driving-car", body)
+
+    widened = False
     try:
-        answer = _ask_ors("driving-car", body)
+        answer = ask()
     except ToolError as e:
-        if not want_more or "exceed" not in str(e).lower():
+        if "2010" not in str(e) and "routable point" not in str(e).lower():
             raise
-        body.pop("alternative_routes")        # the road turned out longer than 100 km: ask for one route
-        note = f"only one route: the road is longer than {ALTERNATIVES_MAX_KM} km, the limit for alternatives"
-        answer = _ask_ors("driving-car", body)
+        body["radiuses"] = [-1, -1]           # -1 = ORS's widest search around each point
+        widened = True
+        answer = ask()
 
     routes = []
     for i, feature in enumerate(answer.get("features", []), start=1):
@@ -101,7 +117,18 @@ def road_routes(origin, dest, alternatives: int = 3) -> dict:
             kept.append(r)
     for i, r in enumerate(kept, start=1):       # r1 is always the fastest
         r["id"] = f"r{i}"
-    return {"count": len(kept), "note": note, "dropped_duplicates": len(routes) - len(kept), "routes": kept}
+    gaps = None
+    if widened:                                 # how far the road starts and ends from the asked points
+        line = kept[0]["line"]["coordinates"]
+        gaps = {"start_km": round(_straight_km(a, (line[0][1], line[0][0])), 1),
+                "destination_km": round(_straight_km(b, (line[-1][1], line[-1][0])), 1)}
+        if max(gaps.values()) > MAX_ROAD_GAP_KM:
+            raise ToolError(f"the nearest road is {max(gaps.values())} km from a trip point: no driving route to it")
+        note = (note + "; " if note else "") + (
+            f"no road right at the point: the road ends {gaps['destination_km']} km from the destination "
+            f"(and starts {gaps['start_km']} km from the start); the rest is on foot")
+    return {"count": len(kept), "note": note, "dropped_duplicates": len(routes) - len(kept),
+            "road_gap_km": gaps, "routes": kept}
 
 
 def maps_link(origin, dest, waypoints=(), mode: str = "driving") -> str:

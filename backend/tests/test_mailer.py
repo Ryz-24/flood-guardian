@@ -49,7 +49,7 @@ def test_message_has_text_html_and_attachment(tmp_path):
     pdf = tmp_path / "briefing.pdf"
     pdf.write_bytes(b"%PDF-1.4 test")
     msg = _build_message("team@example.com", ["a@b.co"], "Test", HTML, [pdf])
-    assert "Flood-Guardian" in msg["From"] and msg["To"] == "a@b.co"
+    assert "Flash-Flood Trip Guardian" in msg["From"] and msg["To"] == "a@b.co"
     kinds = [part.get_content_type() for part in msg.walk()]
     assert "text/plain" in kinds and "text/html" in kinds and "application/pdf" in kinds
     with pytest.raises(mailer.ToolError):

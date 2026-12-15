@@ -26,7 +26,7 @@ from app.tools.common import ToolError, http_json, tool
 
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
-FROM_NAME = "Flood-Guardian (visionZ)"
+FROM_NAME = "Flash-Flood Trip Guardian"
 TIMEOUT_S = 30
 MAX_RECIPIENTS = 5
 MAX_ATTACHMENTS_MB = 5

@@ -34,7 +34,7 @@ Our rule: nothing is ever called "safe". Only these values changed (keys kept, s
 | `safeRoute` | Safe Route → Low-risk route | مسار آمن → مسار منخفض الخطر |
 | `unsafeRoute` | Unsafe Route → High-risk route | مسار غير آمن → مسار مرتفع الخطر |
 
-## 14 Dec: exact places (approved by Ruba)
+## 14 Dec: exact places (approved by the team)
 
 `RegisterTripPage.jsx` (each line marked `[wiring]`):
 - Starting location: a text box with the city suggestions instead of the list of 10 cities, plus a
@@ -47,11 +47,11 @@ Our rule: nothing is ever called "safe". Only these values changed (keys kept, s
 - Removed again: the "trip length" box (added by wiring earlier). Leaders rarely know it; the agent now
   works out when the group reaches the wadi from the driving time and watches until 5 hours after that.
 
-## 15 Dec (approved by Ruba)
+## 15 Dec (approved by the team)
 - `WeatherPage.jsx`: the place list now has all 12 governorates (each at its main city; Balqa at As-Salt),
   plus Petra and the Dead Sea. New names `cities.Balqa`, `cities.Mafraq`, `cities.Tafilah`, `cities.Maan` in
   `en.json` and `ar.json`; their points are in the backend's `CITIES` list.
 - `RiskChart.jsx`: on the Risk Overview chart only, level 0 is labelled "No risk visible" / «لا يظهر خطر»
-  (Ruba's choice). Everywhere else level 0 still reads "Not enough information".
+  (the team's choice). Everywhere else level 0 still reads "Not enough information".
 - `WeatherPage.jsx`: "Feels like" shows "—" when the weather comes from the backup source (MET Norway has
   no "feels like"), instead of a wrong "0°C".

@@ -68,7 +68,7 @@ def _no_fetching(url, *args, **kwargs):
 
 CSS = """
 @page { size: A4; margin: 16mm 15mm 18mm;
-        @bottom-center { content: "Flood-Guardian · visionZ — صفحة " counter(page) " من " counter(pages);
+        @bottom-center { content: "Flash-Flood Trip Guardian — صفحة " counter(page) " من " counter(pages);
                          font-family: "Noto Naskh Arabic", "Noto Sans", sans-serif;
                          font-size: 8.5pt; color: #666; } }
 body { font-family: "Noto Naskh Arabic", "Noto Sans Arabic", "Noto Sans", sans-serif;

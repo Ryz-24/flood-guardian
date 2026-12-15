@@ -22,7 +22,7 @@ function RiskChart({ points = [] }) { // [wiring] changed: real points come in a
           <XAxis dataKey="time" stroke="#8493a9" 
            tick={{ fill: "#94a3b8", fontSize: 12 }} axisLine={false} tickLine={false} height={35} tickMargin={12}/>
 
-          <YAxis domain={[0, 3]} ticks={[0, 1, 2, 3]} tickFormatter={(value) => w(value === 0 ? "chart_level_0" : `level_${value}`)} /* [wiring] changed: levels 0-3; 0 named by Ruba's choice */
+          <YAxis domain={[0, 3]} ticks={[0, 1, 2, 3]} tickFormatter={(value) => w(value === 0 ? "chart_level_0" : `level_${value}`)} /* [wiring] changed: levels 0-3; 0 named by the team's choice */
            stroke="#8493a9" tick={{ fill: "#94a3b8", fontSize: 12 }} axisLine={false} tickLine={false} width={115} tickMargin={10}/> {/* [wiring] wider: "not enough information" is a long label */}
 
           <Tooltip contentStyle={{ background: "#101c30", border: "1px solid #26354b", borderRadius: "8px", color: "#e2e8f0", }}

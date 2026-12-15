@@ -64,7 +64,7 @@ const TEXT = {
     numbers: "القياسات (من المصادر مباشرة)",
     level: "المستوى {n}",
     level_0: "معلومات غير كافية",
-    chart_level_0: "لا يظهر خطر",        // only the Risk Overview chart on the Dashboard (Ruba's choice)
+    chart_level_0: "لا يظهر خطر",        // only the Risk Overview chart on the Dashboard (the team's choice)
     level_1: "منخفض",
     level_2: "متوسط",
     level_3: "مرتفع",
@@ -225,7 +225,7 @@ const TEXT = {
     numbers: "Measurements (straight from the sources)",
     level: "Level {n}",
     level_0: "Not enough information",
-    chart_level_0: "No risk visible",     // only the Risk Overview chart on the Dashboard (Ruba's choice)
+    chart_level_0: "No risk visible",     // only the Risk Overview chart on the Dashboard (the team's choice)
     level_1: "Low",
     level_2: "Medium",
     level_3: "High",

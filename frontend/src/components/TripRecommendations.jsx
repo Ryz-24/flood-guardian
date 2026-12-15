@@ -1,7 +1,7 @@
 // [wiring] rewritten: this card used to show a fixed example ("Route A / Route B") whose buttons only
 // changed the card itself. It now shows the newest REAL trip waiting for the leader's decision
 // (from /api/overview, passed in by the Dashboard) and opens that trip's run page, where the real
-// decision is made. Hadeel's heading, layout and styles are kept.
+// decision is made. The original heading, layout and styles are kept.
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom"; // [wiring] added
 import { AlertTriangle, Route, ArrowUpRight } from "lucide-react"; // [wiring] changed icons
