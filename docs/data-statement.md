@@ -4,6 +4,14 @@ Flash-Flood Trip Guardian · RoboCraft 2.0.0 · Track 05
 
 This page lists every source of data the agent uses, what the app stores about people, what is sent to the AI, and the limits of the data.
 
+## Data category
+
+| Category (from the competition guide) | Used? |
+| --- | --- |
+| Open data published officially | **Yes.** All the data the agent works with: HydroSHEDS maps, weather forecasts, official JMD warnings, OpenStreetMap places, roads and wadis (section 1) |
+| Synthetic data made by the team | **Yes, for testing only.** Example trips typed by the team, and test warnings marked [TEST INPUT] (section 4) |
+| Real data with written consent, anonymized | **No.** No real personal data is used |
+
 ## 1. Data sources
 
 All are public services, called live while the agent works. No answers are made up or fixed in the app; fake answers exist only in the automated tests (`backend/tests/`).
@@ -30,11 +38,12 @@ What the app asks a trip leader for, and where it goes:
 | Data | Why | Where it is kept |
 | --- | --- | --- |
 | Leader email, backup email (optional) | To send the briefing, alerts and the end-of-trip message | The app's database |
-| Trip: destination, start point, departure time, group size and type, notes | To check the trip | The app's database |
+| Trip: destination, start point, departure time, group size, trip type, trip description | To check the trip | The app's database |
 | The group's location during the trip (optional, shared from the phone) | To check the place the group is in now, and to end monitoring when they leave the area | Only the **latest** location is kept (rounded to about 1 m); older ones are replaced |
 | The leader's choice and when it was made | So the agent never acts without a person's decision | The app's database |
 
-- The app does not ask for names, phone numbers or ID numbers. The trip description box is free text and is sent to the AI as written, so people should not type names in it.
+- The form has a Leader Name box, but the name stays in the browser and is **never sent** to the server, the database, the AI or the emails.
+- The app does not ask for phone numbers or ID numbers. The trip description box is free text and is sent to the AI as written, so people should not type names in it.
 - The database is SQLite on a computer, and Neon Postgres for the online version. Only the team can open it.
 - Emails are sent from the team's Gmail account through the Gmail API.
 - Nothing is deleted automatically. The team will empty the online database after the competition.
@@ -44,7 +53,7 @@ What the app asks a trip leader for, and where it goes:
 
 Gemini's free tier allows Google to read what is sent, so the agent sends **only trip facts and tool results**:
 
-- **Sent:** the destination, the departure and arrival times, group size and type, the notes, and the tool results (rain amounts, basin size, warnings, wadis, road crossings, heights). Map shapes are removed.
+- **Sent:** the destination, the departure and arrival times, group size, trip type, the trip description, and the tool results (rain amounts, basin size, warnings, wadis, road crossings, heights). Map shapes are removed.
 - **Never sent:** email addresses, names, or the GPS start point (the AI only reads "a point chosen by the leader").
 - The AI chooses the risk level and writes the reasons. **The numbers shown to people come from the tools, not from the AI.**
 - If the AI is busy, fails or is unsure, the result is level 0 ("could not judge") with the reason. The agent then asks the AI again automatically, using the same saved evidence, up to 5 times.

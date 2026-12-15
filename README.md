@@ -1,82 +1,187 @@
 # Flash-Flood Trip Guardian
 
-An AI agent that checks a planned trip in Jordan against the rain falling over the **upstream basin** of each wadi near the route, and against official warnings. It recommends go / change / stop, waits for a person to decide, sends the briefing, then keeps watching the trip until it is over.
+**An AI agent that checks a trip to a Jordanian wadi for flash-flood risk, waits for the trip leader to decide, then emails the briefing and keeps watching the trip.**
 
 RoboCraft 2.0.0 · Track 05 (Emergency & Crisis Management)
 
-**Try it online:** https://flood-guardian.onrender.com
-(free hosting: the first visit after a quiet spell can take about a minute to wake up)
+Flash floods in Jordan's wadis often start with rain that falls far away, upstream, while the sky over the trip is clear. A normal weather app only looks at the trip's own location. This agent finds all the land that drains into the wadi (its **upstream basin**) and checks the rain there, along with official warnings, the roads and the nearest higher ground.
 
-> **New to the project?** Start with the [team setup guide](docs/setup.md).
+---
 
-## Why
-Flash floods in Jordan's wadis often start with rain that falls **far away**, upstream, while the sky over the trip is clear. A weather app for the trip's own location misses this. The agent looks at all the land that drains into the trip area.
+## 1. Try it now (no installation)
 
-## What the agent does
-1. **Understands the trip**: the destination (a name, or a pin on the map), the start point (a name or the phone's GPS), the departure time and the group.
-2. **Plans and calls real tools**: roads first (the driving time gives the arrival time), then the other tools in parallel.
-3. **Judges the risk with AI** (Gemini), from the evidence only: level 1 low, 2 medium, 3 high. If the evidence is missing, conflicting, or the AI is unavailable, it gives **level 0 and the reason**, never a guess. It never says a trip is "safe".
-4. **Waits for a person**: the trip leader chooses an option (go, another route, delay, cancel…). Nothing is sent before that.
-5. **Acts**: a PDF briefing (Arabic) by email to the leader and the backup contact.
-6. **Monitors**: a check every day before the trip, a go/delay/cancel check 3 hours before departure, then a check every 30 minutes during the trip. Alerts need a "received" click, or they go to the backup contact after 5 minutes. Monitoring ends by location (the group reached the destination and then left) or at a time limit, with an email.
+**Live app:** https://flood-guardian-9pq4.onrender.com/
 
-## Tools (all real services, no fixed answers)
+The app is on free hosting. If nobody has used it for a while, the first page can take about a minute to load. After that it is fast.
+
+The page opens in English. The **عربي** button at the top switches to Arabic (right-to-left).
+
+### Sample case (try this one first)
+
+Open **Register a Trip** and fill in:
+
+| Box | Value |
+| --- | --- |
+| Starting Location | Amman |
+| Destination | Wadi Mujib (pick it from the suggestions) |
+| Departure Date | any day in the next 7 days |
+| Departure Time | 09:00 |
+| Number of Participants | 12 |
+| Trip Type | other |
+| Leader Name | Test Leader (this box stays in your browser; it is never sent) |
+| Leader Email | **your own email address** (the briefing is sent there) |
+| Emergency Notification Email | leave empty, or a second address of your own |
+| Trip Description | School trip, tourists |
+
+Press **Register Trip**. The trip page opens and you will see:
+
+1. **The plan:** the agent lists the steps it chose for this trip.
+2. **Live tool calls:** each real service it calls, with the time it took and the answer (rain over the basin, warnings, wadis, roads, higher ground).
+3. **The risk:** a level from 1 (low) to 3 (high) with the reasons and the evidence. If the evidence is not enough, it shows **level 0 and why**, never a guess, and tries again by itself. It never says a trip is "safe".
+4. **The human decision:** the agent **stops** and shows the options (for example approve the plan, delay, cancel; choose another route for levels 2 and 3). Nothing is sent until you choose one and press **Approve decision**.
+5. **The action:** an email with the PDF briefing (in Arabic) arrives in your inbox within about a minute. The PDF can also be downloaded from the trip page.
+6. **Monitoring:** the trip page keeps a monitoring panel. The agent checks again every day before the trip, asks go / delay / cancel 3 hours before departure, and checks every 30 minutes during the trip.
+
+The first check usually takes under a minute.
+
+### More inputs to try
+| Try | What should happen |
+| --- | --- |
+| Destination **Wadi Bin Hammad**, start **Karak** | A different basin and route; the same steps |
+| Press **Pin the place on the map** under Destination and click a spot in a wadi | The agent checks the exact spot you pinned |
+| Press **Use my current location** for the start | Your position is used for the route; it is never sent to the AI |
+| A made-up destination, e.g. **Wadi Xyzabc** | Level 0 with the reason (the destination could not be found) and the option to fix the trip details; nothing crashes |
+| Departure more than 15 days away | The rain forecast can't reach it, so the agent explains that and gives level 0 |
+
+The **Weather Monitoring** page shows the current weather and official warnings for every governorate.
+
+---
+
+## 2. Where each competition requirement is
+
+| Requirement | Where to see it |
+| --- | --- |
+| Receives a goal and plans the steps itself | The plan at the top of the trip page; code in `backend/app/agent/loop.py` |
+| Calls at least two real external tools | The live tool list on the trip page (section 3 below) |
+| An action with an effect outside the chat | The briefing email and PDF; alert emails during monitoring |
+| Stops for human approval | The decision box on the trip page: nothing is sent before **Approve decision** |
+
+---
+
+## 3. Tools (all live services, no fixed answers)
+
 | Tool | Service | Used for |
 | --- | --- | --- |
 | `geocode` | Nominatim (OpenStreetMap) | Place name → coordinates |
-| `road_routes` | openrouteservice | Driving routes, time, road–wadi crossings |
-| `upstream_basin` | HydroSHEDS (HydroBASINS, HydroRIVERS) | The land that drains into the trip area |
-| `rain_forecast`, `rain_ensemble`, `rain_history`, `elevation` | Open-Meteo | Rain over the basin, spread of an ensemble of forecasts, past rain, heights |
-| backups for rain, weather page and heights | MET Norway, OpenTopoData | Used only when Open-Meteo refuses (marked "backup" in the results) |
-| `official_warnings` | Jordan Meteorological Department CAP warnings | Official rain and flood warnings |
-| `waterways_near` | Overpass (OpenStreetMap) | Is a trip point in or next to a wadi? |
-| `find_exit` | Open-Meteo / OpenTopoData heights | The nearest higher ground to climb to |
-| AI decision | Google Gemini | Risk level and reasons, from the tool results |
-| Email | Gmail API | Briefings, alerts, end-of-trip messages |
+| `road_routes` | openrouteservice | Driving route and time, places where roads cross wadis |
+| `upstream_basin` | HydroSHEDS map data | The land that drains into the trip area |
+| `rain_forecast`, `rain_ensemble`, `rain_history`, `elevation` | Open-Meteo | Rain over the basin, the spread of several forecasts, past rain, heights |
+| backups | MET Norway, OpenTopoData | Used only if Open-Meteo refuses; marked "backup" in the results |
+| `official_warnings` | Jordan Meteorological Department warnings (CAP) | Official rain and flood warnings |
+| `waterways_near` | Overpass (OpenStreetMap) | Is a trip point in or next to a wadi |
+| `find_exit` | heights from Open-Meteo / OpenTopoData | The nearest higher ground to climb to |
+| AI risk judgment | Google Gemini | Risk level and reasons, from the tool results only |
+| Email | Gmail API | Briefing, alerts, end-of-trip messages |
 
-Fake results exist **only** in `backend/tests/`.
+Fake answers exist only inside the automated tests (`backend/tests/`).
 
-## Run it locally
-Backend (needs Python 3.12):
+---
+
+## 4. Run it on your own computer
+
+### What you need
+- Linux or macOS. On Windows, use Ubuntu through WSL (`wsl --install` in PowerShell, then restart).
+- **Python 3.12**, **Node.js 22** (https://nodejs.org), **git**.
+- Free keys:
+
+| Key | Needed? | Where to get it (free) |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | Yes | https://aistudio.google.com/apikey |
+| `ORS_API_KEY` | Yes (for routes) | https://openrouteservice.org/dev/#/signup |
+| Gmail (`EMAIL_FROM`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`) | Only for sending email | A Google Cloud OAuth client for the Gmail API; then `python scripts/gmail_authorize.py` fills the token. Without it, the email step reports why it failed and the PDF can still be downloaded from the trip page |
+
+### Step 1: get the code and the system libraries
+```bash
+git clone <this repository's URL> flood-guardian
+cd flood-guardian
+# Ubuntu / WSL: the libraries the PDF maker needs, and unzip
+sudo apt update
+sudo apt install -y python3-venv python3-pip git curl unzip \
+  libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-noto-core
+```
+(macOS: `brew install pango`.)
+
+### Step 2: Python environment
 ```bash
 cd backend
-python3 -m venv ~/.venvs/flood && source ~/.venvs/flood/bin/activate
-pip install -r requirements-dev.txt
-cp ../.env.example ../.env          # then fill in your own keys (never commit .env)
-python scripts/prepare_basins.py    # once: makes the Jordan map file from HydroSHEDS (see docs/setup.md)
-uvicorn app.main:app --reload       # http://localhost:8000
-```
-Next time, only activate the environment first:
-```bash
+python3 -m venv ~/.venvs/flood
 source ~/.venvs/flood/bin/activate
+pip install -r requirements-dev.txt
 ```
-Web pages (needs Node 22), in a second terminal:
+Every new terminal: run `source ~/.venvs/flood/bin/activate` again before the commands below.
+
+### Step 3: the keys file
 ```bash
-cd frontend
-npm ci
-npm run dev                         # http://localhost:5173
+cp ../.env.example ../.env
 ```
-Tests:
+Open `.env` and fill in your keys, and these two lines:
+```
+GEMINI_MODEL=gemini-3.5-flash
+NOMINATIM_USER_AGENT=flood-guardian/0.1 (contact: your-email@example.com)
+```
+`.env` is ignored by git; never commit it.
+
+### Step 4: the Jordan map file (once, about 5 minutes)
+The basin data comes from HydroSHEDS. Its license does not allow re-sharing, so it is not in this repository. Download it from the official site and cut it down to Jordan:
+```bash
+mkdir -p data/raw && cd data/raw
+curl -LO https://data.hydrosheds.org/file/hydrobasins/standard/hybas_eu_lev12_v1c.zip
+curl -LO https://data.hydrosheds.org/file/HydroRIVERS/HydroRIVERS_v10_eu_shp.zip
+unzip -o hybas_eu_lev12_v1c.zip && unzip -o HydroRIVERS_v10_eu_shp.zip
+cd ../..
+python scripts/prepare_basins.py     # writes data/processed/jordan_hydro.gpkg
+```
+
+### Step 5: start the server
+```bash
+uvicorn app.main:app --reload        # stays running; http://localhost:8000/health shows {"status":"ok","map_data":true}
+```
+
+### Step 6: start the web pages (a second terminal)
+```bash
+cd flood-guardian/frontend
+npm ci
+npm run dev                          # open http://localhost:5173
+```
+Then try the sample case from section 1.
+
+### Tests
 ```bash
 cd backend
-pytest -m "not live" -q             # offline tests, no internet needed
-pytest -m live -q                   # a few checks against the real services
+pytest -m "not live" -q              # offline, no keys or internet needed
+pytest -m live -q                    # a few checks against the real services
 ```
 
-**Demo mode:** `DEMO_CLOCK=1` in `.env` makes monitoring run 30 times faster and allows the team to add a test warning. Every test warning and its emails are marked **[TEST INPUT]**. Online it is set to 1 only for the live check.
+### Demo mode
+`DEMO_CLOCK=1` in `.env` makes monitoring run 30 times faster (1 minute = 30 trip minutes) so the whole trip can be shown in a few minutes. It also shows a box for adding a **test warning**. Test warnings and their emails are always marked **[TEST INPUT]**.
 
-## Project structure
+---
+
+## 5. Project structure
+
 | Folder | What it holds |
 | --- | --- |
-| `backend/app/agent` | The agent: understanding, planning, AI decision, approval pause, monitoring |
-| `backend/app/risk` | Rain maths shown next to the decision |
+| `backend/app/agent` | The agent: understanding the trip, planning, AI decision, approval pause, monitoring |
 | `backend/app/tools` | Calls to the outside services |
+| `backend/app/risk` | The rain numbers shown next to the decision |
 | `backend/app/actions` | PDF briefing and email |
-| `backend/scripts` | One-off jobs: map file, Gmail sign-in, Gemini check |
-| `backend/tests` | Tests (the only place with fake service answers) |
+| `backend/app/main.py` | The web API |
+| `backend/scripts` | One-off jobs: the map file, Gmail sign-in, checking Gemini models |
+| `backend/tests` | Automated tests |
 | `frontend` | The web app (React), Arabic and English |
-| `docs` | [Data statement](docs/data-statement.md), [contract](docs/contract.md), [setup](docs/setup.md), [deployment](docs/deploy.md) |
 | `Dockerfile` | One image with the server and the web pages, used for the online version |
 
-## Data and privacy
-See the [data statement](docs/data-statement.md): every data source with its license, what the app stores, and what is sent to the AI (never names, emails or the GPS start point).
+## 6. More documents
+- [Data statement](docs/data-statement.md): every data source, its license, and how personal data is handled.
+- [API reference](docs/contract.md): every API address and the shape of its answers.
+- [Putting it online](docs/deploy.md): how the live version runs (Render + Neon).

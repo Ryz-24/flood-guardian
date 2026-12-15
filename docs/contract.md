@@ -1,10 +1,6 @@
-# Contract (version 2.1, 14 Dec 2026)
+# API and data formats (version 2.1)
 
-The shapes every part of the project agrees on, so the backend and the web pages fit together.
-Version 2 describes what the code **really does now** (version 1 was the plan before the code existed). Version 2.1 adds the English copies (`_en` fields).
-
-**Backend:** two team members. **Web pages:** one team member.
-**Changing it:** edit this file in the same commit as the code that changes, and tell the team.
+How the parts of the project fit together: the tools' results, the agent's run object, the database, and every address of the web API with the shape of its answers. The web pages (`frontend/src/api.js`) and the server (`backend/app/main.py`) both follow this file.
 
 ---
 
@@ -257,10 +253,3 @@ before version 2.1). The PDF and the email stay Arabic.
 
 **Event fields:** `seq`, `at`, `kind`, `title`, `detail` (Arabic), `detail_en` (English) and, when they apply, `tool`, `source`, `ok`, `ms`, `problem`, `option_id`.
 **Event kinds:** `plan`, `tool_call`, `tool_result`, `risk`, `approval`, `action`, `monitor`, `error`.
-
----
-
-## 8. Open questions
-
-- [ ] Web pages: is the run object enough to draw every screen?
-- [ ] Web pages: which page address shows a run (for the links inside emails)?
