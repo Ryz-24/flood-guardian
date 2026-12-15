@@ -50,7 +50,7 @@ runs = Table(
     Column("created_at", String(32), nullable=False),
     Column("updated_at", String(32), nullable=False),
     Column("risk_level", Integer),
-    Column("body", Text, nullable=False),               # the run object as JSON (contract section 5)
+    Column("body", Text, nullable=False),               # the run object as JSON
 )
 events = Table(
     "events", meta,
@@ -178,7 +178,7 @@ def runs_with_status(status: str) -> list[dict[str, Any]]:
     return [dict(r._mapping) for r in rows]
 
 
-# --- events (contract: db.add_event) ----------------------------------------------
+# --- events ----------------------------------------------------------------------
 
 _event_lock = threading.Lock()     # the agent asks several sources at once: one timeline line at a time
 
@@ -192,7 +192,7 @@ def add_event(run_id: str, event: dict[str, Any]) -> dict[str, Any]:
     return saved
 
 
-# --- decisions (contract: db.save_decision) ----------------------------------------
+# --- decisions -------------------------------------------------------------------
 
 def save_decision(run_id: str, decision: dict[str, Any]) -> dict[str, Any]:
     """Record the human's choice: {option_id, decided_by, message?}. Returns it with decided_at."""

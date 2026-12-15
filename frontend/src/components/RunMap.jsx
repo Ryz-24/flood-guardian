@@ -1,5 +1,5 @@
-// [wiring] New file: the map of one run. It draws the six GeoJSON layers the API sends in run.map
-// (docs/contract.md, section 7): basin, other roads, fastest road, wadi crossings, exit, places.
+// [wiring] New file: the map of one run. It draws the six GeoJSON layers the API sends in run.map:
+// basin, other roads, fastest road, wadi crossings, exit, places.
 import { useEffect, useMemo } from "react";
 import { MapContainer, TileLayer, GeoJSON, useMap } from "react-leaflet";
 import L from "leaflet";

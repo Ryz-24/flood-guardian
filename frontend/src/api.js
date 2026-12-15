@@ -1,4 +1,4 @@
-// [wiring] New file: every call to the backend goes through here (docs/contract.md, section 7).
+// [wiring] New file: every call to the backend goes through here.
 // While developing, the API runs at http://localhost:8000 (uvicorn) and these pages at :5173 (Vite).
 // When hosted, the API and the pages share one address, so BASE is "".
 const BASE = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? "http://localhost:8000" : "");
@@ -54,5 +54,5 @@ export const WATCHED = ["scheduled", "monitoring"];
 // The date and time boxes give "2026-12-17" and "09:00"; the API wants Amman time with its offset.
 export const toDeparture = (date, time) => `${date}T${time}:00+03:00`;
 
-// Risk levels 0-3 (docs/contract.md, section 2). Never "safe".
+// Risk levels 0-3. Never "safe".
 export const LEVEL_COLOURS = { 0: "#64748b", 1: "#22c55e", 2: "#f59e0b", 3: "#ef4444" };

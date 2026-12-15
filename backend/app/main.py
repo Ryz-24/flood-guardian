@@ -154,7 +154,7 @@ def _run_or_404(run_id: str) -> dict:
 
 @app.get("/api/runs/{run_id}")
 def get_run(run_id: str):
-    """The run object (contract section 5). Pages ask again every few seconds while it is working."""
+    """The run object. Pages ask again every few seconds while it is working."""
     return {k: v for k, v in _run_or_404(run_id).items() if k != "evidence"}    # evidence: kept for the AI retry only
 
 

@@ -30,7 +30,7 @@ Open **Register a Trip** and fill in:
 | Trip Type | other |
 | Leader Name | Test Leader (this box stays in your browser; it is never sent) |
 | Leader Email | **your own email address** (the briefing is sent there) |
-| Emergency Notification Email | leave empty, or a second address of your own |
+| Emergency Notification Email | a second address of your own |
 | Trip Description | School trip, tourists |
 
 Press **Register Trip**. The trip page opens and you will see:
@@ -57,7 +57,7 @@ The **Weather Monitoring** page shows the current weather and official warnings 
 
 ---
 
-## 2. Where each competition requirement is
+## 2. Competition requirements
 
 | Requirement | Where to see it |
 | --- | --- |
@@ -139,13 +139,14 @@ curl -LO https://data.hydrosheds.org/file/hydrobasins/standard/hybas_eu_lev12_v1
 curl -LO https://data.hydrosheds.org/file/HydroRIVERS/HydroRIVERS_v10_eu_shp.zip
 unzip -o hybas_eu_lev12_v1c.zip && unzip -o HydroRIVERS_v10_eu_shp.zip
 cd ../..
-python scripts/prepare_basins.py     # writes data/processed/jordan_hydro.gpkg
+python scripts/prepare_basins.py
 ```
 
 ### Step 5: start the server
 ```bash
-uvicorn app.main:app --reload        # stays running; http://localhost:8000/health shows {"status":"ok","map_data":true}
+uvicorn app.main:app --reload
 ```
+stays running; http://localhost:8000/health shows {"status":"ok","map_data":true}
 
 ### Step 6: start the web pages (a second terminal)
 ```bash
@@ -182,6 +183,7 @@ pytest -m live -q                    # a few checks against the real services
 | `Dockerfile` | One image with the server and the web pages, used for the online version |
 
 ## 6. More documents
+- [Technical description](docs/technical-description.pdf) (2 pages): architecture, tools, AI model, approval point, what is done and not done, monthly cost.
 - [Data statement](docs/data-statement.md): every data source, its license, and how personal data is handled.
 - [API reference](docs/contract.md): every API address and the shape of its answers.
 - [Putting it online](docs/deploy.md): how the live version runs (Render + Neon).

@@ -2,7 +2,7 @@
 
 The app runs as ONE container on a free Render web service, built from the `Dockerfile` in this repo:
 the server (FastAPI) also serves the built web pages, so there is a single address,
-e.g. `https://flood-guardian.onrender.com`. The data lives in a free Neon Postgres database, so nothing
+e.g. `https://flood-guardian-9pq4.onrender.com`. The data lives in a free Neon Postgres database, so nothing
 is lost when the service restarts or sleeps. (Hugging Face Docker Spaces now need a paid plan.)
 
 ## What happens in the build (`Dockerfile`)
@@ -29,7 +29,7 @@ Never in git. Render keeps them private. Copy the values from `.env`.
 | `DATABASE_URL` | Neon connection string (connection pooling OFF) |
 | `MAP_DATA_URL` | `https://api.github.com/repos/<OWNER>/flood-guardian-data/contents/jordan_hydro.gpkg` (`<OWNER>`: the GitHub account that owns the private data repo) |
 | `MAP_DATA_TOKEN` | a fine-grained GitHub token: only that repo, Contents read-only |
-| `APP_BASE_URL`, `FRONTEND_URL` | the service's address, e.g. `https://flood-guardian.onrender.com` |
+| `APP_BASE_URL`, `FRONTEND_URL` | the service's address, e.g. `https://flood-guardian-9pq4.onrender.com` |
 | `DEMO_CLOCK` | `1` for the competition demo (monitoring 30× faster), `0` for real time |
 
 ## Updating the online version

@@ -1,4 +1,4 @@
-"""Tests for the briefing PDF. The example briefing is made up (the contract's example):
+"""Tests for the briefing PDF. The example briefing is made up:
 no real people. Nothing leaves the computer: the PDF is written to a temporary folder."""
 from app.actions.briefing_pdf import _html, _level, _link, make_briefing_pdf
 

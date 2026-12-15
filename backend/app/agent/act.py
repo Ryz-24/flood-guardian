@@ -28,7 +28,7 @@ LEVEL_WORDS = {0: "معلومات غير كافية", 1: "منخفض", 2: "مت�
 
 
 def briefing_for(run: dict[str, Any], decision: dict[str, Any]) -> dict[str, Any]:
-    """The `briefing` dict of the contract (section 4), filled from a run and its decision."""
+    """The `briefing` dict for the PDF and the email, filled from a run and its decision."""
     trip, risk = run.get("trip", {}), run.get("risk", {})
     start = datetime.fromisoformat(trip["departure"]) if trip.get("departure") else None
     window_end = (run.get("window") or {}).get("end")                 # arrival + 5 h, from the agent

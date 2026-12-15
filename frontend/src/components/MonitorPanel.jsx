@@ -1,18 +1,11 @@
-// [wiring] New file: the monitoring part of the run page (API part 2, docs/contract.md section 7).
-// Shown after the leader approves the trip: the trip clock, the pre-departure check and its three
+// [wiring] New file: the monitoring part of the run page (API part 2).
+// Shown after the leader approves the trip: the pre-departure check and its three
 // answers, every check, the alerts with their "received" button, the group's location, and the
 // TEST INPUT warning used in the demo.
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, BellRing, CheckCircle2, Clock, Loader2, MapPin, FlaskConical } from "lucide-react";
+import { AlertTriangle, BellRing, CheckCircle2, Loader2, MapPin, FlaskConical } from "lucide-react";
 import { ackAlert, answerPrecheck, endTrip, keepWatching, sendLocation, sendTestWarning, ApiError, WATCHED } from "../api";
 import { useRunText, useLocalized } from "../pages/runTexts";
-
-// The trip's clock, as the server counts it (sped up by the demo clock).
-function tripTime(clock, now) {
-  if (!clock) return null;
-  const elapsed = now - new Date(clock.real_start).getTime();
-  return new Date(new Date(clock.trip_start).getTime() + elapsed * clock.speed);
-}
 
 const show = (date, lang) =>
   date?.toLocaleString(lang === "ar" ? "ar-JO" : "en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Amman" });
@@ -52,19 +45,9 @@ function useAutoLocation(runId, on, speed, onProblem) {
   }, [runId, on, speed, onProblem]);
 }
 
-function useNow(ms) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(id);
-  }, [ms]);
-  return now;
-}
-
 function MonitorPanel({ run, onChange, lang }) {
   const t = useRunText();
   const pick = useLocalized();
-  const now = useNow(1000);
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
   const [testText, setTestText] = useState("");
@@ -115,7 +98,6 @@ function MonitorPanel({ run, onChange, lang }) {
     );
   }
 
-  const clock = tripTime(mon.clock, now);
   const demoClock = mon.clock?.speed > 1;      // only then is the trip's clock different from the real one
   const pre = mon.precheck || {};
   const checks = [...(mon.checks || [])].reverse();
@@ -126,7 +108,6 @@ function MonitorPanel({ run, onChange, lang }) {
         <h3>{t("mon_title")}</h3>
         {mon.clock?.speed > 1 && <span className="run-demo">{t("mon_demo", { n: mon.clock.speed })}</span>}
       </div>
-      {watched && clock && <p className="muted"><Clock size={14} /> {t("mon_tripClock")}: {show(clock, lang)}</p>}
       {watched && run.window?.arrival && (
         <p className="muted">{t("mon_window", { arrival: show(new Date(run.window.arrival), lang),
           end: show(new Date(mon.end_override || run.window.end), lang) })}</p>
