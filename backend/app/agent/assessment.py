@@ -62,6 +62,7 @@ def _make_options(level: int, cause: str | None = None, better_route: bool = Fal
                      "The risk may be lower later; the new time will be checked again."), None),
             *([_route_option(better_route)] if better_route else []),
             cancel,
+            _go_anyway(2),
         ]
     return [
         cancel,
@@ -69,7 +70,18 @@ def _make_options(level: int, cause: str | None = None, better_route: bool = Fal
                 ("الخطر مرتفع في الموعد الحالي؛ سيعاد الفحص للموعد الجديد.",
                  "The risk is high at the current time; the new time will be checked again."), None),
         *([_route_option(better_route)] if better_route else []),
+        _go_anyway(3),
     ]
+
+
+def _go_anyway(level: int) -> dict[str, Any]:
+    """The leader may still decide to go as planned at medium or high risk (the team's choice). It is offered
+    last and says plainly that the risk stays; the trip is then watched like any other."""
+    word = ("متوسط", "medium") if level == 2 else ("مرتفع", "high")
+    return _option("go", ("المتابعة رغم الخطر", "Go ahead anyway"),
+                   (f"الخطر {word[0]} ولن يتغير بهذا الاختيار. تستمر الرحلة كما خُطط لها، مع متابعة الطقس والتحذيرات وإرسال التنبيهات.",
+                    f"The risk is {word[1]} and stays {word[1]} with this choice. The trip goes ahead as planned; the weather and "
+                    f"warnings keep being watched and alerts are sent."), level)
 
 
 def better_routes(tool_results: dict[str, Any]) -> dict[str, Any] | None:

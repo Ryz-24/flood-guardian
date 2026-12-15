@@ -277,6 +277,17 @@ def test_options_and_messages_are_arabic_and_never_say_safe(monkeypatch):
         assert run["proposal"]["message_en"]
 
 
+def test_go_ahead_is_offered_at_every_level_but_last_and_with_a_warning_at_2_and_3(monkeypatch):
+    for level, word in ((1, None), (2, "medium"), (3, "high")):
+        monkeypatch.setattr(assessment, "decide_risk", lambda *a, lv=level: {"level": lv, "reasons": ["r"], "numbers": {}})
+        options = assessment.build_run(TRIP, TOOLS)["proposal"]["options"]
+        go = [o for o in options if o["id"] == "go"]
+        assert len(go) == 1 and go[0]["level"] == level
+        if word:                                                    # medium/high: last, and says the risk stays
+            assert options[-1]["id"] == "go" and go[0]["label_en"] == "Go ahead anyway"
+            assert f"stays {word}" in go[0]["why_en"]
+
+
 def test_english_reasons_come_back_next_to_the_arabic(fake_ai):
     fake_ai["answer"] = {"level": 2, "reasons": ["أمطار متوقعة فوق الحوض"], "reasons_en": ["Rain is expected over the basin"]}
     r = decide_risk(TRIP, TOOLS)
