@@ -55,3 +55,8 @@ Our rule: nothing is ever called "safe". Only these values changed (keys kept, s
   (the team's choice). Everywhere else level 0 still reads "Not enough information".
 - `WeatherPage.jsx`: "Feels like" shows "—" when the weather comes from the backup source (MET Norway has
   no "feels like"), instead of a wrong "0°C".
+
+## 15 Dec, evening (approved by the team)
+- `RegisterTripPage.jsx`: the departure date box now stops 15 days ahead (`max`), because rain forecasts
+  don't reach further. Marked `[wiring] added`.
+- `pages/runTexts.js`: a name for the new timeline line "plan choice" (Arabic and English).

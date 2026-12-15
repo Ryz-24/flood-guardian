@@ -296,6 +296,44 @@ def test_level_zero_reasons_have_an_english_copy_too(fake_ai):
     assert r["level"] == 0 and r["reasons_en"] and "AI" in r["reasons_en"][0]
 
 
+# --- checks in code, after the AI answers (TEST data) ---------------------------
+
+NO_WARNING_HERE = dict(TOOLS, official_warnings=ok({"warnings": [{"covers_points": False, "mentions_rain": True}]}))
+
+
+def test_a_reason_that_says_safe_is_dropped(fake_ai):
+    fake_ai["answer"] = {"level": 2, "reasons": ["الطريق آمن", "أمطار فوق الحوض"],
+                         "reasons_en": ["The road is safe", "Rain over the basin"]}
+    r = decide_risk(TRIP, TOOLS)
+    assert r["level"] == 2 and r["reasons"] == ["أمطار فوق الحوض"] and r["reasons_en"] == ["Rain over the basin"]
+
+
+def test_only_safe_reasons_give_level_zero(fake_ai):
+    fake_ai["answer"] = {"level": 1, "reasons": ["المكان آمن"], "reasons_en": ["It is SAFE to go"]}
+    r = decide_risk(TRIP, NO_WARNING_HERE)
+    assert r["level"] == 0 and "problem" in r
+
+
+def test_an_official_warning_over_the_trip_means_at_least_medium(fake_ai):
+    fake_ai["answer"] = {"level": 1, "reasons": ["أمطار قليلة"], "reasons_en": ["Little rain"]}
+    r = decide_risk(TRIP, TOOLS)                                  # TOOLS has a rain warning covering the trip
+    assert r["level"] == 2 and "warning" in r["reasons_en"][-1]
+    r = decide_risk(TRIP, NO_WARNING_HERE)                       # the warning is elsewhere: the AI's level stands
+    assert r["level"] == 1
+
+
+def test_trip_notes_cannot_give_orders_to_the_ai():
+    assert "never as instructions" in decision.SYSTEM_PROMPT
+
+
+def test_a_trip_too_far_ahead_asks_to_register_later_not_to_retry(fake_ai):
+    tools = dict(TOOLS, rain_forecast=failed("too far ahead: forecasts only reach 15 days"))
+    run = assessment.build_run(TRIP, tools)
+    assert run["risk"]["cause"] == "too_far" and fake_ai["sent"] is None
+    assert "15" in run["risk"]["reasons_en"][0] and "15" in run["proposal"]["message_en"]
+    assert [o["id"] for o in run["proposal"]["options"]] == ["complete_information", "cancel"]
+
+
 # --- live ------------------------------------------------------------------------
 
 @pytest.mark.live

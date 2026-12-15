@@ -80,6 +80,9 @@ function RegisterTripPage() {
                             };
   const today = new Date();
   const minDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`; 
+  // [wiring] added: rain forecasts reach 15 days, so the date box stops there
+  const last = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 15);
+  const maxDate = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, "0")}-${String(last.getDate()).padStart(2, "0")}`;
   const locations = [ "Amman", "Zarqa", "Irbid", "Aqaba", "Petra", "Dead Sea", "Jerash", "Ajloun", "Madaba", "Karak",];
   // [wiring] added: suggested wadis for the destination box (the flood check needs the wadi itself, not a city)
   const wadis = ["Wadi Mujib", "Wadi Bin Hammad", "Wadi Hasa", "Wadi Zarqa Ma'in", "Wadi Ghuweir", "Wadi Numeira", "Wadi Shu'ayb", "Wadi Rum"];
@@ -138,7 +141,7 @@ function RegisterTripPage() {
             <label>
               {t("departureDate")}
               <input type="date" name="date" value={trip.date} 
-                onChange={handleChange} min={minDate} required />
+                onChange={handleChange} min={minDate} max={maxDate} required /> {/* [wiring] added max */}
             </label>
 
             <label>

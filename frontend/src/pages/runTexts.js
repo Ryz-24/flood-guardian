@@ -345,7 +345,7 @@ export function useLocalized() {
 // "alert sent"). These are the words shown for them; a part after ":" (like the road r2) is kept.
 const EVENT_TITLES = {
   ar: {
-    plan: "الخطة", "time window": "وقت الرحلة", geocode: "تحديد المكان", road_routes: "الطرق", road_crossings: "الأودية على الطريق {x}",
+    plan: "الخطة", "plan choice": "اختيار في الخطة", "time window": "وقت الرحلة", geocode: "تحديد المكان", road_routes: "الطرق", road_crossings: "الأودية على الطريق {x}",
     waterways_near: "الأودية عند الوجهة", upstream_basin: "الأرض التي تصب في الوجهة", rain_forecast: "توقعات المطر",
     rain_ensemble: "ثقة توقعات المطر", official_warnings: "تحذيرات دائرة الأرصاد", find_exit: "أقرب مكان مرتفع",
     "AI risk assessment": "تقييم الذكاء الاصطناعي", "trip risk": "تقييم الخطر", "automatic retry": "محاولة تلقائية",
@@ -358,7 +358,7 @@ const EVENT_TITLES = {
     "monitor error": "خطأ في المراقبة", "reached destination": "الوصول إلى الوجهة", "keep watching": "استمرار المراقبة",
   },
   en: {
-    plan: "Plan", "time window": "Trip timing", geocode: "Finding the place", road_routes: "Roads", road_crossings: "Wadis on road {x}",
+    plan: "Plan", "plan choice": "Plan choice", "time window": "Trip timing", geocode: "Finding the place", road_routes: "Roads", road_crossings: "Wadis on road {x}",
     waterways_near: "Wadis at the destination", upstream_basin: "Land draining to the destination", rain_forecast: "Rain forecast",
     rain_ensemble: "How sure the forecast is", official_warnings: "JMD warnings", find_exit: "Nearest high ground",
     "AI risk assessment": "AI assessment", "trip risk": "Risk assessment", "automatic retry": "Automatic retry",

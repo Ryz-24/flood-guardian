@@ -252,3 +252,18 @@ def test_without_a_start_point_the_group_is_at_the_wadi_from_departure(world):
     trip = {k: v for k, v in TRIP.items() if k not in ("duration_h", "start_point")}
     r = run(trip)
     assert r["window"]["arrival"] == datetime.fromisoformat(TOMORROW_9).isoformat(timespec="minutes")
+
+
+# --- the plan follows the trip (TEST data) ---------------------------------------
+
+def test_the_plan_and_its_reasons_follow_the_trip():
+    from app.agent.loop import _plan, _plan_choices
+    near = _plan({}, has_start=True, is_past=False, ensemble=True)
+    far = _plan({}, has_start=False, is_past=False, ensemble=False)
+    tools = lambda plan: [s["tool"] for s in plan]
+    assert "road_routes" in tools(near) and "rain_ensemble" in tools(near)
+    assert "road_routes" not in tools(far) and "rain_ensemble" not in tools(far)
+    en = [c[1] for c in _plan_choices({}, has_start=False, is_past=False, ensemble=False)]
+    assert any("No start point" in c for c in en) and any("more than 7 days" in c for c in en)
+    en = [c[1] for c in _plan_choices({"destination_point": [31.4, 35.6]}, has_start=True, is_past=True, ensemble=False)]
+    assert any("pinned" in c for c in en) and any("really fell" in c for c in en)

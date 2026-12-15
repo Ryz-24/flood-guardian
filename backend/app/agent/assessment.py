@@ -16,7 +16,7 @@ def _option(option_id: str, label: tuple[str, str], why: tuple[str, str], level)
 
 
 # Level 0 has several causes; each needs a different next step (see decision._level_zero).
-FIX_THE_TRIP = {"no_place", "missing_details"}       # trying again would fail the same way
+FIX_THE_TRIP = {"no_place", "missing_details", "too_far"}   # trying again would fail the same way
 LEVEL_ZERO_MESSAGES = {
     "ai_busy": ("خدمة الذكاء الاصطناعي من Google مشغولة الآن، وهذا مؤقت عادةً. أعد الفحص بعد دقيقة.",
                 "Google's AI service is busy right now; this is usually temporary. Try the check again in a minute."),
@@ -28,6 +28,8 @@ LEVEL_ZERO_MESSAGES = {
                   "The evidence is not enough or conflicts, so the AI did not judge the risk. Read the reasons and choose."),
     "no_place": ("لم نتمكن من تحديد مكان الوجهة. سجّل الرحلة مرة أخرى وحدّد المكان على الخريطة.",
                  "The destination could not be found. Register the trip again and pin the place on the map."),
+    "too_far": ("الرحلة بعد أكثر من 15 يوماً، وتوقعات المطر لا تصل إلى ذلك اليوم. سجّل الرحلة مرة أخرى قبلها بـ 15 يوماً أو أقل.",
+                "The trip is more than 15 days away, and rain forecasts don't reach that day yet. Register it again 15 days or less before the trip."),
     "missing_details": ("لا تتوفر معلومات كافية لتقييم هذه الرحلة. أكمل المعلومات الناقصة قبل اتخاذ القرار.",
                         "There is not enough information to assess this trip. Complete the missing information first."),
 }

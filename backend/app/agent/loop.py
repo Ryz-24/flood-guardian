@@ -143,7 +143,7 @@ def _place(rec: _Recorder, value, role: str, why, label: str | None = None):
     return None
 
 
-def _plan(trip: dict, has_start: bool, is_past: bool) -> list[dict]:
+def _plan(trip: dict, has_start: bool, is_past: bool, ensemble: bool = True) -> list[dict]:
     steps = [("geocode", "تحديد مكان الوجهة على الخريطة", "Find the destination on the map")]
     if has_start:
         steps += [("road_routes", "إيجاد الطرق من نقطة الانطلاق إلى الوجهة", "Find the roads from the start to the destination"),
@@ -153,7 +153,7 @@ def _plan(trip: dict, has_start: bool, is_past: bool) -> list[dict]:
                "Find all the land whose water drains to the destination"),
               ("rain_history" if is_past else "rain_forecast", "كمية المطر فوق هذه الأرض وقت الرحلة",
                "How much rain falls on this land during the trip")]
-    if not is_past:
+    if not is_past and ensemble:
         steps.append(("rain_ensemble", "مدى ثقة توقعات المطر", "How sure the rain forecasts are"))
     steps += [("official_warnings", "تحذيرات دائرة الأرصاد الجوية الرسمية",
                "Official warnings from the Jordan Meteorological Department"),
@@ -161,6 +161,25 @@ def _plan(trip: dict, has_start: bool, is_past: bool) -> list[dict]:
               ("AI risk assessment", "تقييم الخطر بالذكاء الاصطناعي من كل الأدلة",
                "AI risk assessment from all the evidence")]
     return [{"step": i, "tool": t, "why": ar, "why_en": en} for i, (t, ar, en) in enumerate(steps, start=1)]
+
+
+def _plan_choices(trip: dict, has_start: bool, is_past: bool, ensemble: bool) -> list[tuple[str, str]]:
+    """Why the plan looks the way it does, as (Arabic, English) lines for the timeline."""
+    out = []
+    if trip.get("destination_point"):
+        out.append(("الوجهة محددة على الخريطة: يُفحص المكان المحدد نفسه", "The destination was pinned on the map: that exact spot is checked"))
+    if has_start:
+        out.append(("توجد نقطة انطلاق: الطرق أولاً، لأن وقت القيادة يحدد وقت الوصول إلى الوادي",
+                    "A start point was given: roads first, because the driving time sets when the group reaches the wadi"))
+    else:
+        out.append(("لا توجد نقطة انطلاق: تخطّي الطرق وأماكن عبورها للأودية", "No start point given: skipping the roads and their wadi crossings"))
+    if is_past:
+        out.append(("تاريخ ماضٍ: يُستخدم المطر الذي هطل فعلاً بدل التوقعات", "A past date: using the rain that really fell instead of a forecast"))
+    elif ensemble:
+        out.append(("الرحلة خلال 7 أيام: يُفحص أيضاً مدى اتفاق التوقعات", "The trip is within 7 days: also checking how much the forecasts agree"))
+    else:
+        out.append(("الرحلة بعد أكثر من 7 أيام: تخطّي فحص مدى اتفاق التوقعات", "The trip is more than 7 days away: skipping the forecast-agreement check"))
+    return out
 
 
 def start_run(trip_id: str, kind: str = "plan") -> str:
@@ -208,9 +227,12 @@ def _run(run_id: str, trip: dict, trip_id: str, kind: str, rec: _Recorder) -> di
 
     # planning
     db.set_status(run_id, "planning")
-    plan = _plan(trip, bool(trip.get("start_point")), is_past)
+    ensemble_ok = not is_past and start.date() <= date.today() + timedelta(days=ENSEMBLE_MAX_DAYS)
+    plan = _plan(trip, bool(trip.get("start_point")), is_past, ensemble_ok)
     db.save_run({"run_id": run_id, "status": "planning", "trip": trip, "plan": plan, "window": window}, trip_id, kind)
     rec.note("plan", "plan", ("، ".join(s["tool"] for s in plan), ", ".join(s["tool"] for s in plan)))
+    for choice in _plan_choices(trip, bool(trip.get("start_point")), is_past, ensemble_ok):
+        rec.note("plan", "plan choice", choice)
 
     # running_tools
     db.set_status(run_id, "running_tools")

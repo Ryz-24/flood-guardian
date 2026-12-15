@@ -154,8 +154,9 @@ def _run_or_404(run_id: str) -> dict:
 
 @app.get("/api/runs/{run_id}")
 def get_run(run_id: str):
-    """The run object. Pages ask again every few seconds while it is working."""
-    return {k: v for k, v in _run_or_404(run_id).items() if k != "evidence"}    # evidence: kept for the AI retry only
+    """The run object. Pages ask again every few seconds while it is working. Trip pages have no sign-in
+    (anyone with the link can open one), so every email address in it is masked."""
+    return hide_emails({k: v for k, v in _run_or_404(run_id).items() if k != "evidence"})  # evidence: for the AI retry only
 
 
 @app.post("/api/runs/{run_id}/decision")
@@ -391,6 +392,20 @@ def mask_email(address: str | None) -> str | None:
     return (name[0] + "*" * max(1, len(name) - 2) + name[-1] if len(name) > 2 else name[0] + "*") + "@" + domain
 
 
+ANY_EMAIL = re.compile(r"[^@\s<>,;:()\[\]\"']+@[^@\s<>,;:()\[\]\"']+\.[A-Za-z]{2,}")
+
+
+def hide_emails(value):
+    """The same object with every email address inside it masked (for pages anyone can open)."""
+    if isinstance(value, dict):
+        return {k: hide_emails(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [hide_emails(v) for v in value]
+    if isinstance(value, str) and "@" in value:
+        return ANY_EMAIL.sub(lambda m: mask_email(m.group(0)), value)
+    return value
+
+
 @app.get("/api/log")
 def decision_log():
     """Every run: trip, risk level, decision, who (masked), when (newest first). The page is public, so
@@ -463,7 +478,7 @@ def overview():
     for e in db.recent_events(("risk", "approval", "action", "monitor", "error"), 8):
         if e["kind"] == "approval":                                     # its detail names who decided: keep it private
             e = e | {"detail": e.get("option_id", ""), "detail_en": e.get("option_id", "")}
-        activity.append({k: e.get(k) for k in ("run_id", "at", "kind", "title", "detail", "detail_en")})
+        activity.append(hide_emails({k: e.get(k) for k in ("run_id", "at", "kind", "title", "detail", "detail_en")}))
     return {
         "counts": {"active_trips": len(active), "participants": sum(t["group_size"] or 0 for t in active),
                    "highest_level": max(levels) if levels else None, "high_risk_trips": levels.count(3),

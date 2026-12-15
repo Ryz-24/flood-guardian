@@ -37,14 +37,15 @@ What the app asks a trip leader for, and where it goes:
 
 | Data | Why | Where it is kept |
 | --- | --- | --- |
-| Leader email, backup email (optional) | To send the briefing, alerts and the end-of-trip message | The app's database |
+| Leader email, backup (emergency) email | To send the briefing, alerts and the end-of-trip message | The app's database |
 | Trip: destination, start point, departure time, group size, trip type, trip description | To check the trip | The app's database |
 | The group's location during the trip (optional, shared from the phone) | To check the place the group is in now, and to end monitoring when they leave the area | Only the **latest** location is kept (rounded to about 1 m); older ones are replaced |
 | The leader's choice and when it was made | So the agent never acts without a person's decision | The app's database |
 
 - The form has a Leader Name box, but the name stays in the browser and is **never sent** to the server, the database, the AI or the emails.
-- The app does not ask for phone numbers or ID numbers. The trip description box is free text and is sent to the AI as written, so people should not type names in it.
-- The database is SQLite on a computer, and Neon Postgres for the online version. Only the team can open it.
+- The app does not ask for phone numbers or ID numbers. The trip description box is free text and is sent to the AI as written, so people should not type names in it. The AI is told to read it as trip facts, never as instructions.
+- The database is SQLite on a computer, and Neon Postgres for the online version. Only the team can open the database itself.
+- Trip pages have no sign-in: anyone with a trip's link (the Live Map lists the trips) can see that trip, its map and the group's latest shared location. **Email addresses are always masked** on every page (for example `l****r@example.com`); the full addresses are used only by the server to send emails. User accounts are not built yet (see the technical description).
 - Emails are sent from the team's Gmail account through the Gmail API.
 - Nothing is deleted automatically. The team will empty the online database after the competition.
 - Keys and passwords live only in `.env` files that are never committed. A secret scanner (gitleaks) checks every commit.

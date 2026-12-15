@@ -1,5 +1,7 @@
 """Tests for the web API. The agent, the PDF and the email are pretend versions (inside the tests only),
 and each test has its own empty database. Nothing leaves the computer."""
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -80,6 +82,8 @@ def test_go_ahead_decision_makes_the_pdf_emails_it_and_schedules(api):
     assert to == ["leader@example.com", "backup@example.com"] and files and "Wadi Mujib" in subject
     pdf = client.get(f"/api/runs/{run_id}/briefing.pdf")
     assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
+    page = json.dumps(run)                                         # the trip page has no sign-in: no full emails
+    assert "leader@example.com" not in page and "backup@example.com" not in page and "l****r@example.com" in page
 
 
 def test_cancel_ends_the_run(api):
