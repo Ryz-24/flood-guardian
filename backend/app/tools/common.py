@@ -53,7 +53,10 @@ def tool(source: str) -> Callable:
         @functools.wraps(fn)
         def inner(*args, **kwargs) -> dict:
             try:
-                return ok(source, fn(*args, **kwargs))
+                data = fn(*args, **kwargs)
+                # A tool that answered from a backup says so in "_source" (e.g. weather_backup.py).
+                used = data.pop("_source", source) if isinstance(data, dict) else source
+                return ok(used, data)
             except ToolError as e:
                 return fail(source, str(e))
             except Exception as e:                      # never let a tool crash the agent

@@ -104,6 +104,7 @@ def find_exit(lat: float, lon: float, min_climb_m: float = 15) -> dict:
     heights = elevation([(lat, lon)] + ring)
     if not heights["ok"]:
         raise ToolError(f"could not get heights: {heights['error']}")
+    heights_from = heights.get("source")                     # Open-Meteo, or the backup when it refused
     base, *others = heights["data"]["elevations_m"]
 
     to_m = _to_metres(lat)
@@ -164,4 +165,5 @@ def find_exit(lat: float, lon: float, min_climb_m: float = 15) -> dict:
         "candidates_too_steep": len(candidates) - len(gentle),
         "maps_link": pin_link((exit_lat, exit_lon)),       # a pin: there is no road or trail to give directions on
         "note": "heights from a ~90 m grid: check the way and the ground on site",
+        "heights_from": heights_from,
     }

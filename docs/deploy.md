@@ -35,6 +35,13 @@ Never in git. Render keeps them private. Copy the values from `.env`.
 ## Updating the online version
 `git push` to the branch the service follows: Render builds and restarts by itself (Events tab).
 
+## Weather from a shared address
+Open-Meteo's free limit is per internet address, and Render's free servers share theirs, so online it often
+answers "HTTP 429". Then the rain forecast and the Weather page come from MET Norway, and the heights for
+high ground from OpenTopoData (`backend/app/tools/weather_backup.py`); the timeline says "from the backup
+weather service". There is no backup for the ensemble (optional) or for past days (`rain_history`):
+replays of past floods work on our computers, and may answer "could not get the rain" online.
+
 ## Good to know
 - A free Render service sleeps after 15 minutes without visits, and the monitor stops while it sleeps.
   A free cron-job.org job opens `/health` every 10 minutes to keep it awake (within the 750 free hours a month).

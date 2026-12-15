@@ -49,7 +49,7 @@ function WeatherPage() {
         <div className="weather-stat">
           <Thermometer />
           <span>{t("feelsLike")}</span> 
-          <strong>{now ? `${Math.round(now.feels_like_c)}°C` : wait}</strong> {/* [wiring] changed */}
+          <strong>{now ? (now.feels_like_c == null ? "—" : `${Math.round(now.feels_like_c)}°C`) : wait}</strong> {/* [wiring] changed; "—" when the backup source has no "feels like" */}
         </div>
 
         <div className="weather-stat">

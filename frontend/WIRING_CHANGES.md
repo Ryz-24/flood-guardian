@@ -53,3 +53,5 @@ Our rule: nothing is ever called "safe". Only these values changed (keys kept, s
   `en.json` and `ar.json`; their points are in the backend's `CITIES` list.
 - `RiskChart.jsx`: on the Risk Overview chart only, level 0 is labelled "No risk visible" / «لا يظهر خطر»
   (Ruba's choice). Everywhere else level 0 still reads "Not enough information".
+- `WeatherPage.jsx`: "Feels like" shows "—" when the weather comes from the backup source (MET Norway has
+  no "feels like"), instead of a wrong "0°C".

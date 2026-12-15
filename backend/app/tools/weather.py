@@ -1,9 +1,14 @@
-"""Weather tools: how much rain falls on a set of points, from Open-Meteo."""
+"""Weather tools: how much rain falls on a set of points, from Open-Meteo.
+
+Online, Open-Meteo often refuses (its free limit is per internet address, and hosting services share
+addresses): the forecast, the weather page and the heights then come from the backups in
+weather_backup.py, and their answers say so ("answered_by", and the envelope's "source")."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
 from app.tools.common import AMMAN, ToolError, http_json, tool
+from app.tools.weather_backup import met_now, met_rain, topo_heights
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
@@ -85,9 +90,15 @@ def rain_forecast(points, start, end) -> dict:
     if start.date() > date.today() + timedelta(days=MAX_DAYS_AHEAD):
         raise ToolError(f"too far ahead: forecasts only reach {MAX_DAYS_AHEAD} days")
 
-    payload = http_json("GET", FORECAST_URL,
-                        params=_params(points, start.date().isoformat(), end.date().isoformat()))
-    return _summarise(payload, start, end)
+    try:                                   # no retries: a refusal goes straight to the backup
+        payload = http_json("GET", FORECAST_URL, retries=0,
+                            params=_params(points, start.date().isoformat(), end.date().isoformat()))
+        return _summarise(payload, start, end)
+    except ToolError as first:
+        try:
+            return met_rain(points, start, end)
+        except ToolError as second:
+            raise ToolError(f"{first}; backup met.no: {second}")
 
 
 @tool("open-meteo archive")
@@ -171,14 +182,20 @@ def elevation(points) -> dict:
     """Height above sea level in metres for each point, in the same order as `points`.
     Near the Dead Sea the numbers are negative (about -430 m), which is normal."""
     _check_points(points)
-    payload = http_json("GET", ELEVATION_URL, params={
-        "latitude": ",".join(str(lat) for lat, _ in points),
-        "longitude": ",".join(str(lon) for _, lon in points),
-    })
-    heights = payload.get("elevation")
-    if not heights or len(heights) != len(points):
-        raise ToolError("the service returned a different number of heights than points")
-    return {"elevations_m": [round(h, 1) for h in heights]}
+    try:
+        payload = http_json("GET", ELEVATION_URL, retries=0, params={
+            "latitude": ",".join(str(lat) for lat, _ in points),
+            "longitude": ",".join(str(lon) for _, lon in points),
+        })
+        heights = payload.get("elevation")
+        if not heights or len(heights) != len(points):
+            raise ToolError("the service returned a different number of heights than points")
+        return {"elevations_m": [round(h, 1) for h in heights]}
+    except ToolError as first:
+        try:
+            return topo_heights(points)
+        except ToolError as second:
+            raise ToolError(f"{first}; backup opentopodata: {second}")
 
 
 # ---------------------------------------------------------------------------
@@ -193,14 +210,20 @@ def weather_now(lat: float, lon: float, days: int = WEATHER_DAYS) -> dict:
     _check_points([(lat, lon)])
     if not 1 <= days <= MAX_DAYS_AHEAD:
         raise ToolError(f"days must be between 1 and {MAX_DAYS_AHEAD}")
-    payload = http_json("GET", FORECAST_URL, params={
-        "latitude": lat, "longitude": lon, "timezone": "Asia/Amman", "forecast_days": days,
-        "current": "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,precipitation",
-        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum",
-    })
-    now, daily = payload.get("current") or {}, payload.get("daily") or {}
-    if "temperature_2m" not in now or not daily.get("time"):
-        raise ToolError("the forecast answer had no current conditions")
+    try:
+        payload = http_json("GET", FORECAST_URL, retries=0, params={
+            "latitude": lat, "longitude": lon, "timezone": "Asia/Amman", "forecast_days": days,
+            "current": "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,precipitation",
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum",
+        })
+        now, daily = payload.get("current") or {}, payload.get("daily") or {}
+        if "temperature_2m" not in now or not daily.get("time"):
+            raise ToolError("the forecast answer had no current conditions")
+    except ToolError as first:
+        try:
+            return met_now(lat, lon, days)
+        except ToolError as second:
+            raise ToolError(f"{first}; backup met.no: {second}")
     return {
         "current": {
             "time": now.get("time"),

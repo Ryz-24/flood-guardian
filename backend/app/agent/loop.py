@@ -60,8 +60,13 @@ def _summary(name: str, r: dict) -> tuple[str, str]:
         error = str(r.get("error", ""))[:160]
         return "تعذّر: " + error, "Failed: " + error
     d = r["data"]
-    backup = str(d.get("answered_by", "")).startswith("hydrorivers")
-    b_ar, b_en = (" (من الخريطة الاحتياطية)", " (from the backup map)") if backup else ("", "")
+    answered_by = str(d.get("answered_by", ""))
+    if answered_by.startswith("hydrorivers"):
+        b_ar, b_en = " (من الخريطة الاحتياطية)", " (from the backup map)"
+    elif "backup" in answered_by:                    # e.g. MET Norway when Open-Meteo refused
+        b_ar, b_en = " (من مصدر الطقس الاحتياطي)", " (from the backup weather service)"
+    else:
+        b_ar, b_en = "", ""
     if name.startswith("geocode"):
         line = f"{d['name']} ({d['lat']}, {d['lon']})"
         return line, line
@@ -80,7 +85,7 @@ def _summary(name: str, r: dict) -> tuple[str, str]:
         return f"مساحة الأرض التي تصب في الوجهة {a} كم²", f"Land draining to the destination: {a} km²"
     if name in ("rain_forecast", "rain_history"):
         m, t = d["max_3h_mm"], d["total_mm"]
-        return f"أقصى مطر خلال 3 ساعات {m} ملم، المجموع {t} ملم", f"Most rain in 3 hours: {m} mm, total {t} mm"
+        return f"أقصى مطر خلال 3 ساعات {m} ملم، المجموع {t} ملم" + b_ar, f"Most rain in 3 hours: {m} mm, total {t} mm" + b_en
     if name == "rain_ensemble":
         share, th = round(d["share_above"] * 100), d["threshold_3h_mm"]
         return (f"{share}% من التوقعات تتجاوز {th} ملم خلال 3 ساعات",
